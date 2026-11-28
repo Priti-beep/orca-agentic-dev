@@ -46,7 +46,7 @@ Start the API:
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-For local portal testing, open `portal/index.html` in a browser and set the backend URL to `http://localhost:8000`. For a public GitHub Pages portal, deploy the backend to Render and enter its HTTPS service URL in **Connection settings**.
+For local portal testing, start a second terminal and run `python -m http.server 5173 --directory portal`, then open `http://localhost:5173` and set the backend URL to `http://localhost:8000`. (Opening the HTML file directly as `file://` can trigger browser CORS restrictions.) For a public GitHub Pages portal, deploy the backend to Render and enter its HTTPS service URL in **Connection settings**.
 
 ## 3. Render backend deployment
 The included `render.yaml` defines the Python web service. Set `OPENAI_API_KEY` in Render's environment settings. The backend health endpoint is `/api/health`.
