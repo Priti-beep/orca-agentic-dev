@@ -17,8 +17,8 @@ from urllib.request import Request, urlopen
 from app.agents import get_agent
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
-WHISPER_MODEL = os.getenv("ORCA_WHISPER_MODEL", "small")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+WHISPER_MODEL = os.getenv("ORCA_WHISPER_MODEL", "tiny")
 PIPER_BIN = os.getenv("PIPER_BIN", "piper")
 PIPER_MODEL = os.getenv("PIPER_MODEL", "")
 
