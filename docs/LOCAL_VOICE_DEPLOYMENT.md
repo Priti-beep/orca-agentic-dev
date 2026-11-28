@@ -5,17 +5,19 @@ ORCA local mode keeps LLM reasoning, speech recognition and speech synthesis on 
 ## Runtime layout
 
 - Ollama serves the local language model on loopback (127.0.0.1:11434).
-- qwen2.5:3b is the default starter model; change OLLAMA_MODEL to a model your host can run.
+- qwen2.5:1.5b is the low-resource default; change OLLAMA_MODEL to a model your host can run.
 - faster-whisper performs local speech-to-text (CPU/int8 by default).
 - Piper performs local text-to-speech from a downloaded voice model.
 - FastAPI exposes /api/voice/transcribe, /api/voice/turn, /api/health, and the existing agent/stand-up routes.
 - Miles, Atlas, Astra and Nova retain their existing prompts and roles.
 
-## Hosting requirement
+## Zero-cost hosting plan
 
-Do not assume the current Render web service can host this complete stack. Render's existing Python web service does not automatically include an Ollama daemon, a local model, Whisper weights, or Piper voice files. A local-model deployment needs a persistent Linux server with enough RAM, CPU and disk. The small model profile is intended to reduce resource use on an existing personal computer. Check available RAM before downloading model weights; low-memory machines may need typed input instead of running Whisper at the same time.
+No paid cloud server is required. Run the API, Ollama, Whisper and Piper on a computer you already own; use the iPhone as the remote interface. The computer must remain powered on and connected whenever ORCA is needed. If it sleeps, shuts down or loses connectivity, ORCA will be unavailable. GitHub Pages hosts only the static interface; it does not run AI models.
 
-Keep Ollama bound to loopback or a private network. Never expose port 11434 publicly. Put HTTPS and authentication in front of the FastAPI service before exposing the companion to the internet.
+The default low-resource profile is Ollama qwen2.5:1.5b plus faster-whisper tiny on CPU/int8. This is a lightweight starting point, not a performance guarantee; response speed and quality depend on the computer. If the machine struggles, disable transcription temporarily and use typed input.
+
+Keep Ollama bound to loopback. Never expose port 11434 publicly. For remote iPhone access, use a secure HTTPS tunnel with authentication; do not expose an unauthenticated FastAPI service. Free tunnels may have temporary URLs or usage limits, so they are not an always-on hosting guarantee.
 
 ## Ubuntu setup
 
