@@ -56,3 +56,10 @@ The included `render.yaml` defines the Python web service. Set `OPENAI_API_KEY` 
 - The portal stores only the backend URL in the browser.
 - Add authentication before exposing private meeting data or agent controls publicly.
 - The current backend streams generated speech; true real-time multi-party audio rooms require the planned LiveKit integration.
+
+## 4. ORCA Voice — local AI mode
+The portal now includes a push-to-talk voice panel. For fully local processing, deploy the API on a persistent Linux server that you control, run Ollama on loopback, install the optional Whisper/Piper stack, and configure the variables in `.env.local.example`. Follow [`docs/LOCAL_VOICE_DEPLOYMENT.md`](docs/LOCAL_VOICE_DEPLOYMENT.md).
+
+Local mode uses `ORCA_MODE=local`, Ollama (`OLLAMA_MODEL`, default `qwen2.5:3b`), faster-whisper and Piper. It does not require an OpenAI API key. The current Render Python service does not automatically provide Ollama or model storage; do not switch the existing live service to local mode until a suitable persistent server has been provisioned and tested. Keep Ollama private, and add HTTPS plus authentication before exposing the service.
+
+The voice milestone provides microphone capture, local transcription, local model responses and local speech output. It does not yet execute arbitrary instructions autonomously. External actions such as sending messages, spending money, deleting data or deploying production changes must be implemented as explicit, permission-scoped tools with approval gates.
