@@ -13,14 +13,14 @@ ORCA local mode keeps LLM reasoning, speech recognition and speech synthesis on 
 
 ## Hosting requirement
 
-Do not assume the current Render web service can host this complete stack. Render's existing Python web service does not automatically include an Ollama daemon, a local model, Whisper weights, or Piper voice files. A local-model deployment needs a persistent Linux server with enough RAM, CPU and disk. A practical starting point for a small quantized 3B model plus Whisper small is 8 GB RAM, 4 vCPU and at least 20 GB persistent disk; more memory improves concurrency and response speed. This is a sizing recommendation, not a guarantee for every model.
+Do not assume the current Render web service can host this complete stack. Render's existing Python web service does not automatically include an Ollama daemon, a local model, Whisper weights, or Piper voice files. A local-model deployment needs a persistent Linux server with enough RAM, CPU and disk. The small model profile is intended to reduce resource use on an existing personal computer. Check available RAM before downloading model weights; low-memory machines may need typed input instead of running Whisper at the same time.
 
 Keep Ollama bound to loopback or a private network. Never expose port 11434 publicly. Put HTTPS and authentication in front of the FastAPI service before exposing the companion to the internet.
 
 ## Ubuntu setup
 
 1. Install Python 3.11+, ffmpeg, and Ollama using their official installation instructions.
-2. Start Ollama and download the model: ollama pull qwen2.5:3b
+2. Start Ollama and download the model: ollama pull qwen2.5:1.5b
 3. Clone this repository and install the Python packages: python -m venv .venv && source .venv/bin/activate; then pip install -r requirements.txt -r requirements-local.txt
 4. Download a Piper voice model and its matching .onnx.json config from the official Piper voices catalogue. Store both in a persistent directory; set PIPER_MODEL to the .onnx file.
 5. Copy .env.local.example to .env and adjust PIPER_MODEL and allowed origins.
