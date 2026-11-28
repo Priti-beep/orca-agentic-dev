@@ -1,22 +1,58 @@
-# ORCA Agentic Dev — Founder Voice Team
+# ORCA HQ — Founder Voice Team
 
-FastAPI starter for ORCA's four role agents with AI-generated speech. Python 3.11+, no Docker.
+ORCA HQ is a static browser portal for the ORCA leadership agents. The portal is deployed on GitHub Pages; the FastAPI service runs separately and handles model calls and generated speech.
 
-- **Atlas** — CTO / Developer: architecture, implementation, debugging.
-- **Astra** — CSO / Strategist: product direction, roadmap, prioritization.
-- **Nova** — CIO / Researcher: evidence, options, risks and costs.
-- **Miles** — COO / Scrum Master / Host: meeting turns, blockers, decisions and actions.
+## Current capabilities
+- Miles, Atlas, Astra and Nova team presence in the portal.
+- Sequential founder stand-up streamed turn-by-turn from FastAPI.
+- Shared discussion context: each agent receives the preceding contributions.
+- OpenAI-generated speech with browser speech fallback.
+- Manual ask-and-speak for an individual agent.
+- Backend health and OpenAI configuration check.
 
-## Run locally or in Codespaces
-Set `OPENAI_API_KEY` as an environment secret, then:
+> The current meeting is a streamed, sequential AI meeting in the browser. It is not yet a LiveKit multi-participant room and does not join Google Meet. LiveKit room orchestration is a separate next implementation phase.
+
+## 1. GitHub Pages portal
+The `portal/` directory is deployed automatically by `.github/workflows/pages.yml`.
+
+One-time repository setup:
+1. Open **Settings → Pages** in the GitHub repository.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. Open **Actions** and confirm **Deploy ORCA HQ to GitHub Pages** completes.
+4. The portal URL will be `https://priti-beep.github.io/orca-agentic-dev/`.
+
+## 2. FastAPI backend (local)
+Python 3.11+; Docker is not required.
+
 ```bash
+git pull origin main
+python -m venv .venv
+# Windows:
+.venv\\Scripts\\activate
+# macOS/Linux:
+source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
-Open port 8000. Use the microphone or run the founder stand-up.
 
-## Deployment
-Render blueprint is included. Set `OPENAI_API_KEY` in service environment. Never commit secrets.
+Create a local `.env` file (never commit it):
+```env
+OPENAI_API_KEY=your_actual_key
+ORCA_CHAT_MODEL=gpt-4.1-mini
+ORCA_TTS_MODEL=gpt-4o-mini-tts
+```
 
-## Meet limitation
-This app generates sequential speech in a browser voice room; it does **not** join Google Meet as a native participant. A Meet URL alone does not connect agents.
+Start the API:
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+For local portal testing, open `portal/index.html` in a browser and set the backend URL to `http://localhost:8000`. For a public GitHub Pages portal, deploy the backend to Render and enter its HTTPS service URL in **Connection settings**.
+
+## 3. Render backend deployment
+The included `render.yaml` defines the Python web service. Set `OPENAI_API_KEY` in Render's environment settings. The backend health endpoint is `/api/health`.
+
+## Security and limitations
+- Never place OpenAI, LiveKit, or other private API secrets in the `portal/` directory or GitHub Pages settings.
+- The portal stores only the backend URL in the browser.
+- Add authentication before exposing private meeting data or agent controls publicly.
+- The current backend streams generated speech; true real-time multi-party audio rooms require the planned LiveKit integration.
