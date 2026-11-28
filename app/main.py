@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from openai import AsyncOpenAI
@@ -13,6 +14,22 @@ from openai import AsyncOpenAI
 from app.agents import AGENTS, get_agent
 
 app = FastAPI(title="ORCA Founder Voice Team")
+
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "ORCA_ALLOWED_ORIGINS",
+        "https://priti-beep.github.io,http://localhost:8000,http://127.0.0.1:8000,http://localhost:5173",
+    ).split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
+)
 client = AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY")) if os.getenv("OPENAI_API_KEY") else None
 
 
@@ -65,6 +82,16 @@ async def generate_turn(agent_id: str, message: str, context: str):
         raise
     except Exception as exc:
         raise HTTPException(502, "LLM or speech failed: " + type(exc).__name__) from exc
+
+
+@app.get("/api/health")
+def health():
+    return {
+        "status": "ok",
+        "service": "ORCA Founder Voice Team",
+        "openai_configured": client is not None,
+        "agent_count": len(AGENTS),
+    }
 
 
 @app.get("/api/agents")
