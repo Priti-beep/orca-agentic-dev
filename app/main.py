@@ -1,4 +1,7 @@
 import os, base64, json
+from dotenv import load_dotenv
+
+load_dotenv()
 from pathlib import Path
 from typing import AsyncIterator
 
