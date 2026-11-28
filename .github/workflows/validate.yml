@@ -17,3 +17,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m compileall -q app
       - run: python -c "from app.main import app; print(app.title)"
+      - name: Check portal JavaScript syntax
+        run: |
+          python -c "from pathlib import Path; import re; html=Path('portal/index.html').read_text(); match=re.search(r'<script>(.*?)</script>', html, re.S); assert match, 'No portal script found'; Path('/tmp/orca-portal.js').write_text(match.group(1))"
+          node --check /tmp/orca-portal.js
