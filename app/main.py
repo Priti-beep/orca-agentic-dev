@@ -61,21 +61,30 @@ async def generate_turn(agent_id: str, message: str, context: str):
         )
         response_text = completion.choices[0].message.content or "I have no update yet."
 
-        speech = await client.audio.speech.create(
-            model=os.getenv("ORCA_TTS_MODEL", "gpt-4o-mini-tts"),
-            voice=agent.voice,
-            input=response_text[:4000],
-            instructions=agent.style + " Speak naturally. This is AI-generated speech.",
-            response_format="mp3",
-        )
-        audio_bytes = await speech.aread()
+        # Speech is best-effort: a TTS outage must not remove an agent from the meeting.
+        audio_base64 = ""
+        audio_error = None
+        try:
+            speech = await client.audio.speech.create(
+                model=os.getenv("ORCA_TTS_MODEL", "gpt-4o-mini-tts"),
+                voice=agent.voice,
+                input=response_text[:4000],
+                instructions=agent.style + " Speak naturally. This is AI-generated speech.",
+                response_format="mp3",
+            )
+            audio_bytes = await speech.aread()
+            audio_base64 = base64.b64encode(audio_bytes).decode("ascii")
+        except Exception as speech_exc:
+            audio_error = type(speech_exc).__name__
 
         return {
             "agent": agent.id,
             "name": agent.name,
             "role": agent.role,
+            "voice": agent.voice,
             "text": response_text,
-            "audio_base64": base64.b64encode(audio_bytes).decode("ascii"),
+            "audio_base64": audio_base64,
+            "audio_error": audio_error,
             "ai_generated": True,
         }
     except HTTPException:
@@ -142,7 +151,11 @@ async def standup_stream(request: AgentRequest):
             detail = exc.detail if isinstance(exc, HTTPException) else type(exc).__name__
             yield json.dumps({"type": "meeting_error", "message": str(detail)}) + "\n"
 
-    return StreamingResponse(events(), media_type="application/x-ndjson")
+    return StreamingResponse(
+        events(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/standup")
