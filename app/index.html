@@ -1,1 +1,117 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ORCA Voice Room</title><style>:root{color-scheme:dark}body{margin:0;background:#0b1020;color:#eef2ff;font:16px system-ui}main{max-width:760px;margin:auto;padding:22px}.card{background:#151d32;border:1px solid #29344e;border-radius:16px;padding:18px;margin:12px 0}button,select,textarea{font:inherit;padding:12px;border-radius:10px;background:#202b45;color:white;border:1px solid #43516d}button{cursor:pointer;margin:4px}.primary{background:#5268e8;border:0}textarea{width:100%;box-sizing:border-box;min-height:100px}.turn{border-left:3px solid #7185ff;padding:8px 12px;margin:10px 0}.muted{color:#aab7d2}</style></head><body><main><h1>ORCA <span style="color:#8397ff">Founder Voice Room</span></h1><p class="muted">Atlas · Astra · Nova · Miles</p><section class="card"><b>AI voice disclosure</b><p class="muted">AI-generated voices. This is not a native Google Meet participant.</p><button class="primary" id="mic">Start microphone</button><button id="stand">Run founder stand-up</button><p id="status">Ready</p></section><section class="card"><h3>Talk to an agent</h3><select id="who"><option value="miles">Miles · Host</option><option value="atlas">Atlas · Developer</option><option value="astra">Astra · Strategist</option><option value="nova">Nova · Researcher</option></select><textarea id="q" placeholder="Ask your agent…"></textarea><button class="primary" id="send">Send and speak</button></section><section class="card"><h3>Transcript</h3><div id="log"></div></section></main><script>const $=id=>document.getElementById(id);function status(s){$("status").textContent=s}function add(n,t){const d=document.createElement("div");d.className="turn";const b=document.createElement("b");b.textContent=n;const p=document.createElement("p");p.textContent=t;d.append(b,p);$("log").prepend(d)}async function speak(x){if(!x.audio_base64)return;const a=new Audio("data:audio/mp3;base64,"+x.audio_base64);await new Promise(r=>{a.onended=r;a.onerror=r;a.play().catch(r)})}async function ask(id,msg){status(id+" thinking…");const r=await fetch("/api/agent/"+id+"/respond",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:msg,context:"ORCA companion; no live repo/deployment status was supplied to this page."})});const x=await r.json();if(!r.ok)throw Error(x.detail||"Request failed");add(x.name+" · "+x.role,x.text);status(x.name+" speaking");await speak(x);status("Ready")}$("send").onclick=async()=>{let q=$("q").value.trim();if(q)try{await ask($("who").value,q)}catch(e){status(e.message)}};$("mic").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){status("Speech recognition unsupported here; type or use Chrome.");return}const rec=new SR();rec.lang="en-IN";rec.onresult=e=>{$("q").value=e.results[0][0].transcript;$("send").click()};rec.onerror=e=>status("Mic: "+e.error);rec.start();status("Listening…")};$("stand").onclick=async()=>{status("Miles is hosting");try{const r=await fetch("/api/standup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:"Founder stand-up",context:"ORCA companion with memory/routines; starter project now committed. Do not claim deployment or test status unless verified."})});const x=await r.json();if(!r.ok)throw Error(x.detail||"Stand-up failed");for(const t of x.turns){add(t.name+" · "+t.role,t.text);status(t.name+" speaking");await speak(t)}status("Stand-up complete")}catch(e){status(e.message)}};</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ORCA — Founder Voice Room</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#eef2ff;font:16px system-ui}
+main{max-width:900px;margin:auto;padding:22px}.muted{color:#aab7d2}.card{background:#151d32;border:1px solid #29344e;border-radius:16px;padding:18px;margin:12px 0}
+button,select,textarea{font:inherit;padding:12px;border-radius:10px;background:#202b45;color:white;border:1px solid #43516d}
+button{cursor:pointer;margin:4px}.primary{background:#5268e8;border:0}button:disabled{opacity:.5;cursor:not-allowed}
+textarea{width:100%;min-height:100px}.team{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.agent{background:#10182b;border:1px solid #29344e;border-radius:12px;padding:12px}.agent strong{display:block}.state{font-size:12px;color:#aab7d2;margin-top:6px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#667085;margin-right:6px}.agent.active{border-color:#8294ff;box-shadow:0 0 0 1px #8294ff}.agent.active .dot{background:#8ea0ff}
+.turn{border-left:3px solid #7185ff;padding:8px 12px;margin:10px 0}.turn p{white-space:pre-wrap}
+@media(max-width:620px){.team{grid-template-columns:repeat(2,1fr)}main{padding:14px}}
+</style>
+</head>
+<body>
+<main>
+<h1>ORCA <span style="color:#8397ff">Founder Voice Room</span></h1>
+<p class="muted">A live, sequential AI meeting. Agents hear the previous contributions through shared meeting context.</p>
+<section class="card">
+<b>AI voice disclosure</b>
+<p class="muted">All participants are AI agents using generated voices. This browser room is not a native Google Meet participant.</p>
+<div class="team" id="team">
+<div class="agent" data-agent="miles"><strong> MILES · COO</strong><div class="state"><i class="dot"></i><span>Waiting</span></div></div>
+<div class="agent" data-agent="atlas"><strong> ATLAS · CTO</strong><div class="state"><i class="dot"></i><span>Waiting</span></div></div>
+<div class="agent" data-agent="astra"><strong> ASTRA · CSO</strong><div class="state"><i class="dot"></i><span>Waiting</span></div></div>
+<div class="agent" data-agent="nova"><strong> NOVA · CIO</strong><div class="state"><i class="dot"></i><span>Waiting</span></div></div>
+</div>
+<p id="status" aria-live="polite">Room ready · Start a meeting to call the agents.</p>
+<button class="primary" id="stand">Start live founder stand-up</button>
+</section>
+<section class="card">
+<h3>Talk to an agent</h3>
+<select id="who"><option value="miles">Miles · Host</option><option value="atlas">Atlas · Developer</option><option value="astra">Astra · Strategist</option><option value="nova">Nova · Researcher</option></select>
+<textarea id="q" placeholder="Ask your agent…"></textarea>
+<button class="primary" id="send">Send and speak</button>
+</section>
+<section class="card"><h3>Live meeting transcript</h3><div id="log"><p class="muted">Agent contributions will appear here as each turn completes.</p></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let meetingBusy=false;
+function status(s){$("status").textContent=s}
+function setAgent(id,state){
+ const card=document.querySelector('[data-agent="'+id+'"]');
+ if(!card)return;
+ card.classList.toggle("active",state==="Speaking"||state==="Thinking");
+ card.querySelector(".state span").textContent=state;
+}
+function resetTeam(){["miles","atlas","astra","nova"].forEach(id=>setAgent(id,"Waiting"))}
+function add(name,role,text){
+ const d=document.createElement("div");d.className="turn";
+ const b=document.createElement("b");b.textContent=name+" · "+role;
+ const p=document.createElement("p");p.textContent=text;
+ d.append(b,p);$("log").prepend(d);
+}
+async function speak(turn){
+ if(turn.audio_base64){
+  const audio=new Audio("data:audio/mpeg;base64,"+turn.audio_base64);
+  await new Promise(resolve=>{
+   audio.onended=resolve;audio.onerror=resolve;
+   const p=audio.play();if(p&&p.catch)p.catch(()=>{});
+  });
+ }else if("speechSynthesis" in window){
+  await new Promise(resolve=>{
+   const utterance=new SpeechSynthesisUtterance(turn.text);
+   utterance.onend=resolve;utterance.onerror=resolve;
+   speechSynthesis.speak(utterance);
+  });
+ }
+}
+async function ask(id,message){
+ setAgent(id,"Thinking");status(id+" is thinking…");
+ const response=await fetch("/api/agent/"+id+"/respond",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,context:"ORCA founder voice room. No live repository/deployment status has been supplied."})});
+ const data=await response.json();if(!response.ok)throw Error(data.detail||"Agent request failed");
+ add(data.name,data.role,data.text);setAgent(id,"Speaking");status(data.name+" is speaking…");
+ await speak(data);setAgent(id,"Present");status("Ready");
+}
+$("send").onclick=async()=>{
+ if(meetingBusy)return;const q=$("q").value.trim();if(!q)return;
+ $("send").disabled=true;
+ try{await ask($("who").value,q)}catch(e){status(e.message);resetTeam()}
+ $("send").disabled=false;
+};
+$("stand").onclick=async()=>{
+ if(meetingBusy)return;
+ meetingBusy=true;$("stand").disabled=true;$("send").disabled=true;
+ $("log").replaceChildren();resetTeam();status("Miles is opening the meeting…");
+ try{
+  const response=await fetch("/api/standup/stream",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:"Founder stand-up",context:"ORCA project context: four role agents, shared meeting, no live repository or deployment telemetry unless explicitly provided. Be honest about unknowns."})});
+  if(!response.ok){const err=await response.json();throw Error(err.detail||"Could not start meeting")}
+  const reader=response.body.getReader();const decoder=new TextDecoder();let buffer="";
+  while(true){
+   const {value,done}=await reader.read();if(done)break;
+   buffer+=decoder.decode(value,{stream:true});
+   const lines=buffer.split("\n");buffer=lines.pop();
+   for(const line of lines){
+    if(!line.trim())continue;const event=JSON.parse(line);
+    if(event.type==="meeting_started"){status("Meeting started · Miles is hosting")}
+    if(event.type==="agent_turn"){
+     const t=event.turn;setAgent(t.agent,"Speaking");status(t.name+" is speaking…");
+     add(t.name,t.role,t.text);await speak(t);setAgent(t.agent,"Present");
+    }
+    if(event.type==="meeting_error")throw Error(event.message);
+    if(event.type==="meeting_completed")status("Meeting complete · All four agents attended");
+   }
+  }
+  if(buffer.trim()){const event=JSON.parse(buffer);if(event.type==="meeting_error")throw Error(event.message)}
+ }catch(e){status("Meeting stopped: "+e.message)}
+ finally{meetingBusy=false;$("stand").disabled=false;$("send").disabled=false}
+};
+</script>
+</body>
+</html>
