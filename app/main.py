@@ -32,7 +32,7 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization"],
 )
 client = AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY")) if os.getenv("OPENAI_API_KEY") else None
-LOCAL_MODE = os.getenv("ORCA_MODE", "local").lower() == "local"
+LOCAL_MODE = os.getenv("ORCA_MODE", "cloud-api").lower() == "local"
 
 
 class AgentRequest(BaseModel):
