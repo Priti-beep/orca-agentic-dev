@@ -57,20 +57,28 @@ function add(name,role,text){
  const p=document.createElement("p");p.textContent=text;
  d.append(b,p);$("log").prepend(d);
 }
+function browserSpeech(text){
+ if(!("speechSynthesis" in window))return Promise.resolve();
+ return new Promise(resolve=>{
+  const utterance=new SpeechSynthesisUtterance(text);
+  utterance.onend=resolve;utterance.onerror=resolve;
+  speechSynthesis.speak(utterance);
+ });
+}
 async function speak(turn){
  if(turn.audio_base64){
   const audio=new Audio("data:audio/mpeg;base64,"+turn.audio_base64);
-  await new Promise(resolve=>{
-   audio.onended=resolve;audio.onerror=resolve;
-   const p=audio.play();if(p&&p.catch)p.catch(()=>{});
-  });
- }else if("speechSynthesis" in window){
-  await new Promise(resolve=>{
-   const utterance=new SpeechSynthesisUtterance(turn.text);
-   utterance.onend=resolve;utterance.onerror=resolve;
-   speechSynthesis.speak(utterance);
-  });
+  try{
+   await new Promise((resolve,reject)=>{
+    audio.onended=resolve;audio.onerror=()=>reject(new Error("Audio playback failed"));
+    const p=audio.play();if(p&&p.catch)p.catch(reject);
+   });
+   return;
+  }catch(error){
+   status("Generated voice unavailable here; using browser speech fallback…");
+  }
  }
+ await browserSpeech(turn.text);
 }
 async function ask(id,message){
  setAgent(id,"Thinking");status(id+" is thinking…");
