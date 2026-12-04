@@ -7,9 +7,9 @@ ORCA is being migrated from hosted AI APIs to a local-first architecture. The co
 - **Local inference:** Ollama (default model: `qwen2.5:3b`; configurable).
 - **Companion:** Nandu persona with conversation context.
 - **Memory:** SQLite database stored under `data/orca.sqlite3` by default.
-- **Developer team:** Atlas (runtime), Echo (memory), Nova (orchestration), Astra (voice/QA). Their independent planning reviews run concurrently against the same local model.
+- **Developer team:** Atlas (runtime), Echo (memory), Nova (orchestration), Astra (text experience/QA). Their independent planning reviews run concurrently against the same local model.
 - **API:** FastAPI.
-- **Voice:** Local speech recognition and synthesis are a follow-on milestone. The current release does not silently fall back to cloud speech services.
+- **Scope:** Text-only. Voice, speech recognition and speech synthesis are explicitly out of scope.
 
 ## Quick start (Windows / macOS / Linux)
 
@@ -51,7 +51,7 @@ Ollama must be running locally. If it is not, `/api/health` reports a degraded s
 - `POST /api/chat` — local companion chat; accepts `message` and optional `conversation_id`.
 - `GET /api/memories` / `POST /api/memories` — durable local memories.
 - `POST /api/developer-team/plan` — parallel specialist review of one task.
-- `POST /api/developer-team/execute` — run up to six task boards concurrently; specialist inference is bounded to protect laptop resources, and each board receives a coordinator synthesis.
+- `POST /api/developer-team/execute` — run up to six text-focused task boards concurrently; specialist inference is bounded to protect laptop resources, and each board receives a coordinator synthesis.
 
 Example chat request:
 ```json
@@ -69,8 +69,15 @@ The four specialist workers run independent analyses concurrently using `asyncio
 - Do not commit `.env`, database files, model weights, or personal conversation data.
 - No external AI API is called by the backend.
 
-## Current limitations
+## Current priorities
 
-- Local text chat and SQLite persistence are implemented in this milestone.
-- Speech recognition and speech synthesis are not yet implemented locally.
-- The existing hosted Render service is not the local runtime; run ORCA on your own computer for local inference.
+1. Reliable local text generation and graceful model errors.
+2. Persistent conversation history and useful memory retrieval.
+3. Better long-conversation context handling and summarization.
+4. Stable Nandu personality and natural text responses.
+5. Text-based proactive messages and routine awareness.
+6. Developer-team coordination and automated regression tests.
+
+Voice, speech recognition, speech synthesis and other audio features are not part of the current scope.
+
+The existing hosted Render service is not the local runtime; run ORCA on your own computer for local inference.
