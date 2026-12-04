@@ -60,10 +60,10 @@ Example chat request:
 
 ## Test Nandu in Discord (local inference)
 
-The Discord adapter is a local process. It connects to Discord, but all language-model requests go to Ollama on this same computer; it does not use a hosted AI API. Keep the computer awake and both Ollama and the bot process running while testing.
+The Discord adapter is a local process. It connects to Discord, but all language-model requests go to Ollama on this same computer; it does not use a hosted AI API. Keep the computer awake and both Ollama and the bot process running while testing. **You can talk to Nandu using ordinary Discord messages**: no slash command, prefix, or bot mention is needed. The bot ignores every other user and responds only to the configured owner.
 
 1. Create a Discord application at https://discord.com/developers/applications.
-2. Under **Bot**, create/reset the bot token. Keep it private.
+2. Under **Bot**, create/reset the bot token. Keep it private. Enable **Message Content Intent** under Privileged Gateway Intents; the bot needs this to read your ordinary text messages in server channels.
 3. Under **OAuth2 → URL Generator**, select the `bot` and `applications.commands` scopes. Grant only the permissions needed to view channels and send messages. Use the generated URL to add it to your private test server.
 4. Copy the bot token into `.env` as `DISCORD_BOT_TOKEN`.
 5. Set `ORCA_DISCORD_OWNER_ID` to your Discord user ID. This is required: all companion commands are owner-restricted so another server member cannot access your private conversation or memories.
@@ -79,11 +79,7 @@ The Discord adapter is a local process. It connects to Discord, but all language
    pip install -r requirements.txt
    python -m app.discord_bot
    ```
-9. In your Discord server, test:
-   - `/nandu message:` chat with Nandu.
-   - `/remember fact:` save an explicit memory.
-   - `/memories` view saved memories privately.
-   - `/reflect` run learning immediately on new conversation messages.
+9. In your Discord server, send a normal message such as `Hey Nandu, how was our plan for ORCA going?` and she will reply in that channel. You can also DM the bot. For testing memory tools, the optional `/remember`, `/memories`, and `/reflect` commands remain available.
 
 The bot also runs a conservative reflection cycle every `ORCA_REFLECTION_INTERVAL_HOURS` (default 24 hours). It stores only high-confidence candidate memories with supporting quoted evidence and excludes sensitive categories. This is memory/adaptation, not model-weight training. All data remains in the local SQLite database under `ORCA_DATA_DIR`.
 
