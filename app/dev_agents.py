@@ -1,9 +1,8 @@
 """Coordinated local developer agents for ORCA engineering tasks.
 
-These are role-specialized workers backed by the same local Ollama model.
-Independent analysis tasks run concurrently; integration is performed by the
-coordinator after all workers return. They do not have shell or GitHub write
-access and cannot modify the repository autonomously.
+Specialists independently analyze the same task concurrently. A coordinator then
+integrates their reports into one plan. These agents are local-model workers;
+they do not have shell or GitHub write access.
 """
 import asyncio
 from app.local_llm import OllamaClient
@@ -31,7 +30,7 @@ DEVELOPER_AGENTS = {
         "name": "Astra",
         "role": "Voice and QA Engineer",
         "focus": "Local speech, user experience, test strategy and failure recovery",
-        "prompt": "You are Astra, ORCA's Voice and QA Engineer. Review the task for offline speech options, accessibility, UX, test cases and graceful failure. Distinguish local capabilities from browser/cloud services. Never claim you changed files."
+        "prompt": "You are Astra, ORCA's Voice and QA Engineer. Review the task for offline speech options, accessibility, UX, test cases and graceful failure. Distinguish facts from assumptions and local capabilities from browser/cloud services. Never claim you changed files."
     },
 }
 
@@ -68,4 +67,27 @@ class DeveloperTeam:
                 })
             else:
                 reports.append(result)
-        return {"task": task, "execution": "parallel", "reports": reports}
+
+        successful = [r for r in reports if "analysis" in r]
+        coordination = "No specialist returned a report; retry after checking the local model."
+        if successful:
+            shared_reports = "\n\n".join(
+                f"{r['name']} ({r['role']}):\n{r['analysis']}" for r in successful
+            )
+            coordination = await self.model.generate([
+                {
+                    "role": "system",
+                    "content": "You are ORCA's engineering coordinator. Integrate specialist reports into one execution plan. Identify agreements, conflicts, dependencies, task owners, and a recommended sequence. Do not claim code has been changed."
+                },
+                {
+                    "role": "user",
+                    "content": f"Original task:\n{task}\n\nParallel specialist reports:\n{shared_reports}"
+                }
+            ], temperature=0.2)
+
+        return {
+            "task": task,
+            "execution": "parallel specialist analysis followed by coordinator synthesis",
+            "reports": reports,
+            "coordinator_summary": coordination,
+        }
