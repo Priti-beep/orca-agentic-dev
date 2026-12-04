@@ -45,6 +45,13 @@ class MemoryStoreTests(unittest.TestCase):
             ["User prefers text-only conversations"],
         )
 
+    def test_learning_cursor_advances(self):
+        memory.save_message("chat-1", "user", "I prefer concise replies.")
+        rows = memory.messages_after(memory.get_learning_cursor())
+        self.assertEqual(len(rows), 1)
+        memory.set_learning_cursor(rows[-1]["id"])
+        self.assertEqual(memory.messages_after(memory.get_learning_cursor()), [])
+
 
 if __name__ == "__main__":
     unittest.main()
