@@ -1,58 +1,75 @@
-# ORCA HQ — Founder Voice Team
+# ORCA — Local AI Companion
 
-ORCA HQ is a static browser portal for the ORCA leadership agents. The portal is deployed on GitHub Pages; the FastAPI service runs separately and handles model calls and generated speech.
+ORCA is being migrated from hosted AI APIs to a local-first architecture. The companion's language-model inference runs through Ollama on the machine you control. No OpenAI, Gemini, or other hosted LLM API key is required.
 
-## Current capabilities
-- Miles, Atlas, Astra and Nova team presence in the portal.
-- Sequential founder stand-up streamed turn-by-turn from FastAPI.
-- Shared discussion context: each agent receives the preceding contributions.
-- OpenAI-generated speech with browser speech fallback.
-- Manual ask-and-speak for an individual agent.
-- Backend health and OpenAI configuration check.
+## Architecture
 
-> The current meeting is a streamed, sequential AI meeting in the browser. It is not yet a LiveKit multi-participant room and does not join Google Meet. LiveKit room orchestration is a separate next implementation phase.
+- **Local inference:** Ollama (default model: `qwen2.5:3b`; configurable).
+- **Companion:** Nandu persona with conversation context.
+- **Memory:** SQLite database stored under `data/orca.sqlite3` by default.
+- **Developer team:** Atlas (runtime), Echo (memory), Nova (orchestration), Astra (voice/QA). Their independent planning reviews run concurrently against the same local model.
+- **API:** FastAPI.
+- **Voice:** Local speech recognition and synthesis are a follow-on milestone. The current release does not silently fall back to cloud speech services.
 
-## 1. GitHub Pages portal
-The `portal/` directory is deployed automatically by `.github/workflows/pages.yml`.
+## Quick start (Windows / macOS / Linux)
 
-One-time repository setup:
-1. Open **Settings → Pages** in the GitHub repository.
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. Open **Actions** and confirm **Deploy ORCA HQ to GitHub Pages** completes.
-4. The portal URL will be `https://priti-beep.github.io/orca-agentic-dev/`.
+1. Install Python 3.11+.
+2. Install Ollama from https://ollama.com/download.
+3. Pull a model:
+   ```bash
+   ollama pull qwen2.5:3b
+   ```
+   If your machine has limited RAM, use `qwen2.5:1.5b` and set `ORCA_MODEL=qwen2.5:1.5b`.
+4. Create and activate a virtual environment:
+   ```bash
+   python -m venv .venv
+   # Windows PowerShell
+   .venv\Scripts\Activate.ps1
+   # macOS/Linux
+   source .venv/bin/activate
+   ```
+5. Install dependencies and configure:
+   ```bash
+   pip install -r requirements.txt
+   # Windows
+   copy .env.example .env
+   # macOS/Linux
+   cp .env.example .env
+   ```
+6. Start the backend:
+   ```bash
+   uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+   ```
+7. Open API docs at http://127.0.0.1:8000/docs.
 
-## 2. FastAPI backend (local)
-Python 3.11+; Docker is not required.
+Ollama must be running locally. If it is not, `/api/health` reports a degraded status and chat returns a clear local-runtime error rather than attempting a cloud API.
 
-```bash
-git pull origin main
-python -m venv .venv
-# Windows:
-.venv\\Scripts\\activate
-# macOS/Linux:
-source .venv/bin/activate
-pip install -r requirements.txt
+## Endpoints
+
+- `GET /api/health` — local Ollama/model status.
+- `GET /api/agents` — specialist developer-agent roster.
+- `POST /api/chat` — local companion chat; accepts `message` and optional `conversation_id`.
+- `GET /api/memories` / `POST /api/memories` — durable local memories.
+- `POST /api/developer-team/plan` — parallel specialist task reviews.
+
+Example chat request:
+```json
+{"conversation_id":"main","message":"Hey Nandu, do you remember what we're building?"}
 ```
 
-Create a local `.env` file (never commit it):
-```env
-OPENAI_API_KEY=your_actual_key
-ORCA_CHAT_MODEL=gpt-4.1-mini
-ORCA_TTS_MODEL=gpt-4o-mini-tts
-```
+## Developer team coordination
 
-Start the API:
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-```
+The four specialist workers run independent analyses concurrently using `asyncio.gather`. They share a common task brief and return structured reports to a coordinator. This first milestone is planning/review only: agents do not have shell access or autonomous repository write permissions. Code changes remain reviewed and integrated through the repository workflow.
 
-For local portal testing, start a second terminal and run `python -m http.server 5173 --directory portal`, then open `http://localhost:5173` and set the backend URL to `http://localhost:8000`. (Opening the HTML file directly as `file://` can trigger browser CORS restrictions.) For a public GitHub Pages portal, deploy the backend to Render and enter its HTTPS service URL in **Connection settings**.
+## Data and privacy
 
-## 3. Render backend deployment
-The included `render.yaml` defines the Python web service. Set `OPENAI_API_KEY` in Render's environment settings. The backend health endpoint is `/api/health`.
+- Conversation history and saved memories remain in the local SQLite database.
+- Do not expose the local API to the public internet without authentication.
+- Do not commit `.env`, database files, model weights, or personal conversation data.
+- No external AI API is called by the backend.
 
-## Security and limitations
-- Never place OpenAI, LiveKit, or other private API secrets in the `portal/` directory or GitHub Pages settings.
-- The portal stores only the backend URL in the browser.
-- Add authentication before exposing private meeting data or agent controls publicly.
-- The current backend streams generated speech; true real-time multi-party audio rooms require the planned LiveKit integration.
+## Current limitations
+
+- Local text chat and SQLite persistence are implemented in this milestone.
+- Speech recognition and speech synthesis are not yet implemented locally.
+- The existing hosted Render service is not the local runtime; run ORCA on your own computer for local inference.
