@@ -1,125 +1,22 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ORCA — Founder Voice Room</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1020"><title>ORCA · Local Companion</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#eef2ff;font:16px system-ui}
-main{max-width:900px;margin:auto;padding:22px}.muted{color:#aab7d2}.card{background:#151d32;border:1px solid #29344e;border-radius:16px;padding:18px;margin:12px 0}
-button,select,textarea{font:inherit;padding:12px;border-radius:10px;background:#202b45;color:white;border:1px solid #43516d}
-button{cursor:pointer;margin:4px}.primary{background:#5268e8;border:0}button:disabled{opacity:.5;cursor:not-allowed}
-textarea{width:100%;min-height:100px}.team{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.agent{background:#10182b;border:1px solid #29344e;border-radius:12px;padding:12px}.agent strong{display:block}.state{font-size:12px;color:#aab7d2;margin-top:6px}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#667085;margin-right:6px}.agent.active{border-color:#8294ff;box-shadow:0 0 0 1px #8294ff}.agent.active .dot{background:#8ea0ff}
-.turn{border-left:3px solid #7185ff;padding:8px 12px;margin:10px 0}.turn p{white-space:pre-wrap}
-@media(max-width:620px){.team{grid-template-columns:repeat(2,1fr)}main{padding:14px}}
-</style>
-</head>
-<body>
-<main>
-<h1>ORCA <span style="color:#8397ff">Founder Voice Room</span></h1>
-<p class="muted">A live, sequential AI meeting. Agents hear the previous contributions through shared meeting context.</p>
-<section class="card">
-<b>AI voice disclosure</b>
-<p class="muted">All participants are AI agents using generated voices. This browser room is not a native Google Meet participant.</p>
-<div class="team" id="team">
-<div class="agent" data-agent="miles"><strong> MILES · COO</strong><div class="state"><i class="dot"></i><span>Waiting</span></div></div>
-<div class="agent" data-agent="atlas"><strong> ATLAS · CTO</strong><div class="state"><i class="dot"></i><span>Waiting</span></div></div>
-<div class="agent" data-agent="astra"><strong> ASTRA · CSO</strong><div class="state"><i class="dot"></i><span>Waiting</span></div></div>
-<div class="agent" data-agent="nova"><strong> NOVA · CIO</strong><div class="state"><i class="dot"></i><span>Waiting</span></div></div>
-</div>
-<p id="status" aria-live="polite">Room ready · Start a meeting to call the agents.</p>
-<button class="primary" id="stand">Start live founder stand-up</button>
-</section>
-<section class="card">
-<h3>Talk to an agent</h3>
-<select id="who"><option value="miles">Miles · Host</option><option value="atlas">Atlas · Developer</option><option value="astra">Astra · Strategist</option><option value="nova">Nova · Researcher</option></select>
-<textarea id="q" placeholder="Ask your agent…"></textarea>
-<button class="primary" id="send">Send and speak</button>
-</section>
-<section class="card"><h3>Live meeting transcript</h3><div id="log"><p class="muted">Agent contributions will appear here as each turn completes.</p></div></section>
-</main>
-<script>
-const $=id=>document.getElementById(id);
-let meetingBusy=false;
-function status(s){$("status").textContent=s}
-function setAgent(id,state){
- const card=document.querySelector('[data-agent="'+id+'"]');
- if(!card)return;
- card.classList.toggle("active",state==="Speaking"||state==="Thinking");
- card.querySelector(".state span").textContent=state;
-}
-function resetTeam(){["miles","atlas","astra","nova"].forEach(id=>setAgent(id,"Waiting"))}
-function add(name,role,text){
- const d=document.createElement("div");d.className="turn";
- const b=document.createElement("b");b.textContent=name+" · "+role;
- const p=document.createElement("p");p.textContent=text;
- d.append(b,p);$("log").prepend(d);
-}
-function browserSpeech(text){
- if(!("speechSynthesis" in window))return Promise.resolve();
- return new Promise(resolve=>{
-  const utterance=new SpeechSynthesisUtterance(text);
-  utterance.onend=resolve;utterance.onerror=resolve;
-  speechSynthesis.speak(utterance);
- });
-}
-async function speak(turn){
- if(turn.audio_base64){
-  const audio=new Audio("data:audio/mpeg;base64,"+turn.audio_base64);
-  try{
-   await new Promise((resolve,reject)=>{
-    audio.onended=resolve;audio.onerror=()=>reject(new Error("Audio playback failed"));
-    const p=audio.play();if(p&&p.catch)p.catch(reject);
-   });
-   return;
-  }catch(error){
-   status("Generated voice unavailable here; using browser speech fallback…");
-  }
- }
- await browserSpeech(turn.text);
-}
-async function ask(id,message){
- setAgent(id,"Thinking");status(id+" is thinking…");
- const response=await fetch("/api/agent/"+id+"/respond",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,context:"ORCA founder voice room. No live repository/deployment status has been supplied."})});
- const data=await response.json();if(!response.ok)throw Error(data.detail||"Agent request failed");
- add(data.name,data.role,data.text);setAgent(id,"Speaking");status(data.name+" is speaking…");
- await speak(data);setAgent(id,"Present");status("Ready");
-}
-$("send").onclick=async()=>{
- if(meetingBusy)return;const q=$("q").value.trim();if(!q)return;
- $("send").disabled=true;
- try{await ask($("who").value,q)}catch(e){status(e.message);resetTeam()}
- $("send").disabled=false;
-};
-$("stand").onclick=async()=>{
- if(meetingBusy)return;
- meetingBusy=true;$("stand").disabled=true;$("send").disabled=true;
- $("log").replaceChildren();resetTeam();status("Miles is opening the meeting…");
- try{
-  const response=await fetch("/api/standup/stream",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:"Founder stand-up",context:"ORCA project context: four role agents, shared meeting, no live repository or deployment telemetry unless explicitly provided. Be honest about unknowns."})});
-  if(!response.ok){const err=await response.json();throw Error(err.detail||"Could not start meeting")}
-  const reader=response.body.getReader();const decoder=new TextDecoder();let buffer="";
-  while(true){
-   const {value,done}=await reader.read();if(done)break;
-   buffer+=decoder.decode(value,{stream:true});
-   const lines=buffer.split("\n");buffer=lines.pop();
-   for(const line of lines){
-    if(!line.trim())continue;const event=JSON.parse(line);
-    if(event.type==="meeting_started"){status("Meeting started · Miles is hosting")}
-    if(event.type==="agent_turn"){
-     const t=event.turn;setAgent(t.agent,"Speaking");status(t.name+" is speaking…");
-     add(t.name,t.role,t.text);await speak(t);setAgent(t.agent,"Present");
-    }
-    if(event.type==="meeting_error")throw Error(event.message);
-    if(event.type==="meeting_completed")status("Meeting complete · All four agents attended");
-   }
-  }
-  if(buffer.trim()){const event=JSON.parse(buffer);if(event.type==="meeting_error")throw Error(event.message)}
- }catch(e){status("Meeting stopped: "+e.message)}
- finally{meetingBusy=false;$("stand").disabled=false;$("send").disabled=false}
-};
-</script>
-</body>
-</html>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141d31;--line:#293653;--text:#eef3ff;--muted:#9eacc5;--blue:#8198ff;--green:#69d7ad;--red:#ff8792}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -20%,#263764 0,transparent 45%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,sans-serif}main{max-width:980px;margin:auto;padding:24px 16px 48px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px}.brand{display:flex;gap:12px;align-items:center}.logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(145deg,#9aabff,#566dd9);display:grid;place-items:center;color:#081020;font-size:24px;font-weight:900}.eyebrow{font-size:10px;letter-spacing:.17em;color:#9db0ff;font-weight:800}.brand h1{font-size:19px;margin:0}.pill{border:1px solid var(--line);border-radius:99px;padding:6px 10px;color:var(--muted);font-size:12px}.hero h2{font-size:clamp(28px,5vw,40px);line-height:1.08;margin:8px 0}.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:1.35fr .65fr;gap:15px;margin-top:20px}.panel{background:linear-gradient(180deg,#172239,#111a2c);border:1px solid var(--line);border-radius:18px;padding:18px}.panel h3{font-size:15px;margin:0 0 13px}.chatlog{height:390px;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:4px 2px}.bubble{max-width:88%;padding:11px 13px;border-radius:14px;background:#202d48;white-space:pre-wrap;overflow-wrap:anywhere}.bubble.user{align-self:flex-end;background:#34477c}.who{font-size:10px;color:#aebeff;font-weight:800;margin-bottom:4px;letter-spacing:.04em}.composer{display:flex;gap:9px;margin-top:12px}.composer textarea{flex:1;min-height:48px;max-height:150px;resize:vertical}textarea,input,button{font:inherit;border-radius:11px;border:1px solid var(--line);background:#0d1729;color:var(--text);padding:11px 12px}button{cursor:pointer;font-weight:700}.primary{background:linear-gradient(135deg,#8298ff,#536bdc);border:0}.secondary{background:#1b2942}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.status{padding:10px 12px;border-radius:10px;background:#0d1729;border:1px solid var(--line);font-size:12px;color:var(--muted);margin-top:12px}.ok{color:var(--green)}.err{color:var(--red)}.field{display:grid;gap:5px;margin:12px 0}.field label{font-size:11px;color:var(--muted)}input{width:100%}.agent{padding:11px 0;border-bottom:1px solid var(--line)}.agent:last-child{border:0}.agent b{font-size:13px}.agent small{display:block;color:var(--muted);font-size:11px}.report{padding:10px;border:1px solid var(--line);border-radius:11px;margin-top:9px}.report p{font-size:12px;white-space:pre-wrap;color:#d4def0;margin:6px 0}.hidden{display:none}.foot{font-size:11px;color:var(--muted);margin-top:14px}@media(max-width:720px){.grid{grid-template-columns:1fr}.chatlog{height:48vh}.pill{display:none}}
+</style></head><body><main>
+<header class="top"><div class="brand"><div class="logo">O</div><div><div class="eyebrow">LOCAL-FIRST · PRIVATE</div><h1>ORCA Companion</h1></div></div><div class="pill" id="healthPill">Checking local runtime…</div></header>
+<section><div class="eyebrow">YOUR COMPANION</div><h2>Hey. I'm here. <span style="color:var(--blue)">💙</span></h2><p class="muted">Nandu runs on your own local model. Conversations and memories are stored in your local SQLite database.</p></section>
+<div class="grid"><section class="panel"><h3>Nandu · Conversation</h3><div class="chatlog" id="chatlog"><div class="bubble"><div class="who">NANDU</div>Hey, I'm ready when you are. Connect to your local ORCA server to begin.</div></div><div class="composer"><textarea id="message" placeholder="Talk to Nandu…" rows="2"></textarea><button class="primary" id="send">Send</button></div><div class="status" id="chatStatus">Local model connection required.</div></section>
+<aside class="panel"><h3>Local runtime</h3><div class="field"><label>Backend URL</label><input id="backend" value="http://127.0.0.1:8000" placeholder="http://127.0.0.1:8000"></div><div class="row"><button class="secondary" id="connect">Connect</button><button class="secondary" id="memoryBtn">Load memories</button></div><div class="status" id="runtimeStatus">No connection checked yet.</div><h3 style="margin-top:20px">Developer team</h3><div id="agents"><div class="agent"><b>Atlas</b><small>Runtime Engineer</small></div><div class="agent"><b>Echo</b><small>Memory Engineer</small></div><div class="agent"><b>Nova</b><small>Orchestration Engineer</small></div><div class="agent"><b>Astra</b><small>Text Experience & QA Engineer</small></div></div><div class="field"><label>Queue multiple tasks for the team</label><textarea id="task" rows="3" placeholder="One task per line: memory retrieval, long-context summaries, better text replies"></textarea></div><button class="primary" id="plan">Run parallel task boards</button><div id="planOutput"></div><p class="foot">The developer team runs parallel specialist analyses and a coordinator synthesis using your local Ollama model. It does not autonomously edit files yet.</p></aside></div>
+<p class="foot">No hosted AI API is configured. Local model inference requires Ollama running on this computer. Do not expose this server publicly without authentication.</p>
+</main><script>
+const $=id=>document.getElementById(id);const saved=localStorage.getItem("orca_local_url");if(saved)$("backend").value=saved;
+const base=()=> $("backend").value.trim().replace(/\/$/,"");let conversation=localStorage.getItem("orca_conversation")||"main";let busy=false;
+function status(id,msg,kind=""){const e=$(id);e.textContent=msg;e.className="status "+kind}
+function addBubble(who,msg,user=false){const b=document.createElement("div");b.className="bubble"+(user?" user":"");const h=document.createElement("div");h.className="who";h.textContent=who;const p=document.createElement("div");p.textContent=msg;b.append(h,p);$("chatlog").append(b);$("chatlog").scrollTop=$("chatlog").scrollHeight}
+async function request(path,opts={}){const r=await fetch(base()+path,{...opts,headers:{"Content-Type":"application/json",...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.detail||"HTTP "+r.status);return d}
+async function connect(){localStorage.setItem("orca_local_url",base());status("runtimeStatus","Checking Ollama and configured model…");try{const d=await request("/api/health");$("healthPill").textContent=d.model_installed?"Local model ready · "+d.model:(d.available?"Ollama online · model missing":"Ollama offline");status("runtimeStatus",d.model_installed?"Connected. Local inference is ready.":"Ollama reachable, but configured model is not installed.",d.model_installed?"ok":"err");const a=await request("/api/agents");$("agents").replaceChildren();a.agents.forEach(x=>{const div=document.createElement("div");div.className="agent";const b=document.createElement("b");b.textContent=x.name;const s=document.createElement("small");s.textContent=x.role+" · "+x.focus;div.append(b,s);$("agents").append(div)})}catch(e){$("healthPill").textContent="Local runtime offline";status("runtimeStatus",e.message,"err")}}
+async function send(){const message=$("message").value.trim();if(!message||busy)return;busy=true;$("send").disabled=true;$("message").value="";addBubble("YOU",message,true);status("chatStatus","Nandu is thinking locally…");try{const d=await request("/api/chat",{method:"POST",body:JSON.stringify({message,conversation_id:conversation})});addBubble("NANDU 💙",d.reply);status("chatStatus","Reply generated by "+d.provider+".","ok")}catch(e){status("chatStatus",e.message,"err")}finally{busy=false;$("send").disabled=false}}
+async function memories(){try{const items=await request("/api/memories");addBubble("ORCA MEMORY",items.length?items.map(x=>"• "+x.content).join("\n"):"No saved memories yet.");}catch(e){status("runtimeStatus",e.message,"err")}}
+async function plan(){const tasks=$("task").value.split("\\n").map(x=>x.trim()).filter(Boolean).slice(0,6);if(!tasks.length)return;const btn=$("plan");btn.disabled=true;$("planOutput").textContent="Launching task boards; specialist inference is bounded to protect laptop resources…";try{const d=await request("/api/developer-team/execute",{method:"POST",body:JSON.stringify({tasks})});const out=$("planOutput");out.replaceChildren();d.boards.forEach((board,i)=>{const section=document.createElement("div");section.className="report";const title=document.createElement("b");title.textContent="Task "+(i+1)+": "+board.task;section.append(title);(board.reports||[]).forEach(r=>{const p=document.createElement("p");p.textContent=r.name+" · "+r.role+": "+(r.analysis||("Unavailable: "+r.error));section.append(p)});const summary=document.createElement("p");summary.textContent="Coordinator: "+(board.coordinator_summary||board.error||"No synthesis");section.append(summary);out.append(section)})}catch(e){$("planOutput").textContent=e.message}finally{btn.disabled=false}}$("connect").onclick=connect;$("send").onclick=send;$("memoryBtn").onclick=memories;$("plan").onclick=plan;$("message").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});connect();
+</script></body></html>

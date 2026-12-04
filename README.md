@@ -1,58 +1,110 @@
-# ORCA HQ — Founder Voice Team
+# ORCA — Local AI Companion
 
-ORCA HQ is a static browser portal for the ORCA leadership agents. The portal is deployed on GitHub Pages; the FastAPI service runs separately and handles model calls and generated speech.
+ORCA is being migrated from hosted AI APIs to a local-first architecture. The companion's language-model inference runs through Ollama on the machine you control. No OpenAI, Gemini, or other hosted LLM API key is required.
 
-## Current capabilities
-- Miles, Atlas, Astra and Nova team presence in the portal.
-- Sequential founder stand-up streamed turn-by-turn from FastAPI.
-- Shared discussion context: each agent receives the preceding contributions.
-- OpenAI-generated speech with browser speech fallback.
-- Manual ask-and-speak for an individual agent.
-- Backend health and OpenAI configuration check.
+## Architecture
 
-> The current meeting is a streamed, sequential AI meeting in the browser. It is not yet a LiveKit multi-participant room and does not join Google Meet. LiveKit room orchestration is a separate next implementation phase.
+- **Local inference:** Ollama (default model: `qwen2.5:3b`; configurable).
+- **Companion:** Nandu persona with conversation context.
+- **Memory:** SQLite database stored under `data/orca.sqlite3` by default.
+- **Developer team:** Atlas (runtime), Echo (memory), Nova (orchestration), Astra (text experience/QA). Their independent planning reviews run concurrently against the same local model.
+- **API:** FastAPI.
+- **Scope:** Text-only. Voice, speech recognition and speech synthesis are explicitly out of scope.
 
-## 1. GitHub Pages portal
-The `portal/` directory is deployed automatically by `.github/workflows/pages.yml`.
+## Quick start (Windows / macOS / Linux)
 
-One-time repository setup:
-1. Open **Settings → Pages** in the GitHub repository.
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. Open **Actions** and confirm **Deploy ORCA HQ to GitHub Pages** completes.
-4. The portal URL will be `https://priti-beep.github.io/orca-agentic-dev/`.
+1. Install Python 3.11+.
+2. Install Ollama from https://ollama.com/download.
+3. Pull a model:
+   ```bash
+   ollama pull qwen2.5:3b
+   ```
+   If your machine has limited RAM, use `qwen2.5:1.5b` and set `ORCA_MODEL=qwen2.5:1.5b`.
+4. Create and activate a virtual environment:
+   ```bash
+   python -m venv .venv
+   # Windows PowerShell
+   .venv\Scripts\Activate.ps1
+   # macOS/Linux
+   source .venv/bin/activate
+   ```
+5. Install dependencies and configure:
+   ```bash
+   pip install -r requirements.txt
+   # Windows
+   copy .env.example .env
+   # macOS/Linux
+   cp .env.example .env
+   ```
+6. Start the backend:
+   ```bash
+   uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+   ```
+7. Open API docs at http://127.0.0.1:8000/docs.
 
-## 2. FastAPI backend (local)
-Python 3.11+; Docker is not required.
+Ollama must be running locally. If it is not, `/api/health` reports a degraded status and chat returns a clear local-runtime error rather than attempting a cloud API.
 
-```bash
-git pull origin main
-python -m venv .venv
-# Windows:
-.venv\\Scripts\\activate
-# macOS/Linux:
-source .venv/bin/activate
-pip install -r requirements.txt
+## Endpoints
+
+- `GET /api/health` — local Ollama/model status.
+- `GET /api/agents` — specialist developer-agent roster.
+- `POST /api/chat` — local companion chat; accepts `message` and optional `conversation_id`.
+- `GET /api/memories` / `POST /api/memories` — durable local memories.
+- `POST /api/developer-team/plan` — parallel specialist review of one task.
+- `POST /api/developer-team/execute` — run up to six text-focused task boards concurrently; specialist inference is bounded to protect laptop resources, and each board receives a coordinator synthesis.
+
+Example chat request:
+```json
+{"conversation_id":"main","message":"Hey Nandu, do you remember what we're building?"}
 ```
 
-Create a local `.env` file (never commit it):
-```env
-OPENAI_API_KEY=your_actual_key
-ORCA_CHAT_MODEL=gpt-4.1-mini
-ORCA_TTS_MODEL=gpt-4o-mini-tts
-```
+## Test Nandu in Discord (local inference)
 
-Start the API:
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-```
+The Discord adapter is a local process. It connects to Discord, but all language-model requests go to Ollama on this same computer; it does not use a hosted AI API. Keep the computer awake and both Ollama and the bot process running while testing. **You can talk to Nandu using ordinary Discord messages**: no slash command, prefix, or bot mention is needed. The bot ignores every other user and responds only to the configured owner.
 
-For local portal testing, start a second terminal and run `python -m http.server 5173 --directory portal`, then open `http://localhost:5173` and set the backend URL to `http://localhost:8000`. (Opening the HTML file directly as `file://` can trigger browser CORS restrictions.) For a public GitHub Pages portal, deploy the backend to Render and enter its HTTPS service URL in **Connection settings**.
+1. Create a Discord application at https://discord.com/developers/applications.
+2. Under **Bot**, create/reset the bot token. Keep it private. Enable **Message Content Intent** under Privileged Gateway Intents; the bot needs this to read your ordinary text messages in server channels.
+3. Under **OAuth2 → URL Generator**, select the `bot` and `applications.commands` scopes. Grant only the permissions needed to view channels and send messages. Use the generated URL to add it to your private test server.
+4. Copy the bot token into `.env` as `DISCORD_BOT_TOKEN`.
+5. Set `ORCA_DISCORD_OWNER_ID` to your Discord user ID. This is required: all companion commands are owner-restricted so another server member cannot access your private conversation or memories.
+6. Optionally set `ORCA_DISCORD_GUILD_ID` to your test server ID. This makes slash commands sync to that server quickly.
+7. Start Ollama and make sure the configured model is installed:
+   ```bash
+   ollama pull qwen2.5:3b
+   ollama serve
+   ```
+   If Ollama is already running as a background service, you do not need to start it a second time.
+8. Install requirements and start the bot:
+   ```bash
+   pip install -r requirements.txt
+   python -m app.discord_bot
+   ```
+9. In your Discord server, send a normal message such as `Hey Nandu, how was our plan for ORCA going?` and she will reply in that channel. You can also DM the bot. For testing memory tools, the optional `/remember`, `/memories`, and `/reflect` commands remain available.
 
-## 3. Render backend deployment
-The included `render.yaml` defines the Python web service. Set `OPENAI_API_KEY` in Render's environment settings. The backend health endpoint is `/api/health`.
+The bot also runs a conservative reflection cycle every `ORCA_REFLECTION_INTERVAL_HOURS` (default 24 hours). It stores only high-confidence candidate memories with supporting quoted evidence and excludes sensitive categories. This is memory/adaptation, not model-weight training. All data remains in the local SQLite database under `ORCA_DATA_DIR`.
 
-## Security and limitations
-- Never place OpenAI, LiveKit, or other private API secrets in the `portal/` directory or GitHub Pages settings.
-- The portal stores only the backend URL in the browser.
-- Add authentication before exposing private meeting data or agent controls publicly.
-- The current backend streams generated speech; true real-time multi-party audio rooms require the planned LiveKit integration.
+**Deployment boundary:** a cloud-hosted Discord bot cannot reach an Ollama server bound to `127.0.0.1` on your computer. For the no-API local model setup, run the Discord adapter on the same computer as Ollama. Do not expose Ollama or the FastAPI service directly to the public internet.
+
+## Developer team coordination
+
+The four specialist workers run independent analyses concurrently using `asyncio.gather`. Multiple task boards can also run concurrently (up to six submitted tasks); a shared semaphore limits local model inference to two simultaneous calls to protect modest hardware. Specialists share each task brief and return structured reports to a coordinator, which synthesizes agreements, conflicts, dependencies and task ownership. This first milestone is planning/review only: agents do not have shell access or autonomous repository write permissions. Code changes remain reviewed and integrated through the repository workflow.
+
+## Data and privacy
+
+- Conversation history and saved memories remain in the local SQLite database.
+- Do not expose the local API to the public internet without authentication.
+- Do not commit `.env`, database files, model weights, or personal conversation data.
+- No external AI API is called by the backend.
+
+## Current priorities
+
+1. Reliable local text generation and graceful model errors.
+2. Persistent conversation history and useful memory retrieval.
+3. Better long-conversation context handling and summarization.
+4. Stable Nandu personality and natural text responses.
+5. Text-based proactive messages and routine awareness.
+6. Developer-team coordination and automated regression tests.
+
+Voice, speech recognition, speech synthesis and other audio features are not part of the current scope.
+
+The existing hosted Render service is not the local runtime; run ORCA on your own computer for local inference.
