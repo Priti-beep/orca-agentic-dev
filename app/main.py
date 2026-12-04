@@ -52,6 +52,10 @@ class PlanRequest(BaseModel):
     task: str = Field(min_length=1, max_length=5000)
 
 
+class PlanBatchRequest(BaseModel):
+    tasks: list[str] = Field(min_length=1, max_length=6)
+
+
 @app.get("/api/health")
 async def health():
     status = await model.health()
@@ -98,6 +102,17 @@ async def get_memories():
 async def developer_plan(request: PlanRequest):
     try:
         return await developer_team.plan(request.task)
+    except LocalModelError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/developer-team/execute")
+async def developer_execute(request: PlanBatchRequest):
+    cleaned = [task.strip() for task in request.tasks if task.strip()]
+    if not cleaned:
+        raise HTTPException(status_code=422, detail="Provide at least one non-empty task.")
+    try:
+        return await developer_team.plan_many(cleaned)
     except LocalModelError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
