@@ -50,7 +50,8 @@ Ollama must be running locally. If it is not, `/api/health` reports a degraded s
 - `GET /api/agents` — specialist developer-agent roster.
 - `POST /api/chat` — local companion chat; accepts `message` and optional `conversation_id`.
 - `GET /api/memories` / `POST /api/memories` — durable local memories.
-- `POST /api/developer-team/plan` — parallel specialist task reviews.
+- `POST /api/developer-team/plan` — parallel specialist review of one task.
+- `POST /api/developer-team/execute` — run up to six task boards concurrently; specialist inference is bounded to protect laptop resources, and each board receives a coordinator synthesis.
 
 Example chat request:
 ```json
@@ -59,7 +60,7 @@ Example chat request:
 
 ## Developer team coordination
 
-The four specialist workers run independent analyses concurrently using `asyncio.gather`. They share a common task brief and return structured reports to a coordinator. This first milestone is planning/review only: agents do not have shell access or autonomous repository write permissions. Code changes remain reviewed and integrated through the repository workflow.
+The four specialist workers run independent analyses concurrently using `asyncio.gather`. Multiple task boards can also run concurrently (up to six submitted tasks); a shared semaphore limits local model inference to two simultaneous calls to protect modest hardware. Specialists share each task brief and return structured reports to a coordinator, which synthesizes agreements, conflicts, dependencies and task ownership. This first milestone is planning/review only: agents do not have shell access or autonomous repository write permissions. Code changes remain reviewed and integrated through the repository workflow.
 
 ## Data and privacy
 
