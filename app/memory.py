@@ -1,4 +1,4 @@
-"""SQLite-backed local conversation and memory store."""
+"""SQLite-backed local conversation, memory and learning state."""
 import os
 import sqlite3
 from pathlib import Path
@@ -6,8 +6,7 @@ from datetime import datetime, timezone
 
 
 def _db_path() -> Path:
-    configured = os.getenv("ORCA_DATA_DIR", "data")
-    directory = Path(configured)
+    directory = Path(os.getenv("ORCA_DATA_DIR", "data"))
     directory.mkdir(parents=True, exist_ok=True)
     return directory / "orca.sqlite3"
 
@@ -33,6 +32,11 @@ def initialize():
             content TEXT NOT NULL UNIQUE,
             source TEXT NOT NULL DEFAULT 'user',
             created_at TEXT NOT NULL
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS learning_state (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TEXT NOT NULL
         )""")
         db.execute("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, id)")
         db.commit()
@@ -89,3 +93,28 @@ def search_memories(query: str, limit: int = 8) -> list[str]:
             f"SELECT content FROM memories WHERE {where} ORDER BY id DESC LIMIT ?", params
         ).fetchall()
     return [row["content"] for row in rows]
+
+
+def messages_after(message_id: int = 0, limit: int = 200) -> list[dict]:
+    with _connect() as db:
+        rows = db.execute(
+            "SELECT id, conversation_id, role, content, created_at FROM messages WHERE id>? ORDER BY id LIMIT ?",
+            (message_id, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_learning_cursor() -> int:
+    with _connect() as db:
+        row = db.execute("SELECT value FROM learning_state WHERE key='last_reflected_message_id'").fetchone()
+    return int(row["value"]) if row else 0
+
+
+def set_learning_cursor(message_id: int):
+    with _connect() as db:
+        db.execute(
+            """INSERT INTO learning_state(key, value, updated_at) VALUES ('last_reflected_message_id', ?, ?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+            (str(message_id), datetime.now(timezone.utc).isoformat()),
+        )
+        db.commit()
