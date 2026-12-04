@@ -58,6 +58,37 @@ Example chat request:
 {"conversation_id":"main","message":"Hey Nandu, do you remember what we're building?"}
 ```
 
+## Test Nandu in Discord (local inference)
+
+The Discord adapter is a local process. It connects to Discord, but all language-model requests go to Ollama on this same computer; it does not use a hosted AI API. Keep the computer awake and both Ollama and the bot process running while testing.
+
+1. Create a Discord application at https://discord.com/developers/applications.
+2. Under **Bot**, create/reset the bot token. Keep it private.
+3. Under **OAuth2 → URL Generator**, select the `bot` and `applications.commands` scopes. Grant only the permissions needed to view channels and send messages. Use the generated URL to add it to your private test server.
+4. Copy the bot token into `.env` as `DISCORD_BOT_TOKEN`.
+5. Set `ORCA_DISCORD_OWNER_ID` to your Discord user ID. This is required: all companion commands are owner-restricted so another server member cannot access your private conversation or memories.
+6. Optionally set `ORCA_DISCORD_GUILD_ID` to your test server ID. This makes slash commands sync to that server quickly.
+7. Start Ollama and make sure the configured model is installed:
+   ```bash
+   ollama pull qwen2.5:3b
+   ollama serve
+   ```
+   If Ollama is already running as a background service, you do not need to start it a second time.
+8. Install requirements and start the bot:
+   ```bash
+   pip install -r requirements.txt
+   python -m app.discord_bot
+   ```
+9. In your Discord server, test:
+   - `/nandu message:` chat with Nandu.
+   - `/remember fact:` save an explicit memory.
+   - `/memories` view saved memories privately.
+   - `/reflect` run learning immediately on new conversation messages.
+
+The bot also runs a conservative reflection cycle every `ORCA_REFLECTION_INTERVAL_HOURS` (default 24 hours). It stores only high-confidence candidate memories with supporting quoted evidence and excludes sensitive categories. This is memory/adaptation, not model-weight training. All data remains in the local SQLite database under `ORCA_DATA_DIR`.
+
+**Deployment boundary:** a cloud-hosted Discord bot cannot reach an Ollama server bound to `127.0.0.1` on your computer. For the no-API local model setup, run the Discord adapter on the same computer as Ollama. Do not expose Ollama or the FastAPI service directly to the public internet.
+
 ## Developer team coordination
 
 The four specialist workers run independent analyses concurrently using `asyncio.gather`. Multiple task boards can also run concurrently (up to six submitted tasks); a shared semaphore limits local model inference to two simultaneous calls to protect modest hardware. Specialists share each task brief and return structured reports to a coordinator, which synthesizes agreements, conflicts, dependencies and task ownership. This first milestone is planning/review only: agents do not have shell access or autonomous repository write permissions. Code changes remain reviewed and integrated through the repository workflow.
