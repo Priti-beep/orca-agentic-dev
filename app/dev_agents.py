@@ -43,10 +43,11 @@ class DeveloperTeam:
 
     async def plan(self, task: str) -> dict:
         async def consult(agent_id: str, agent: dict):
-            answer = await self.model.generate([
-                {"role": "system", "content": agent["prompt"]},
-                {"role": "user", "content": f"Engineering task:\n{task}\n\nShared team contract: local-first, no hosted AI APIs, Python/FastAPI backend, SQLite persistence. Provide a concise specialist review."},
-            ], temperature=0.2)
+            async with self.semaphore:
+                answer = await self.model.generate([
+                    {"role": "system", "content": agent["prompt"]},
+                    {"role": "user", "content": f"Engineering task:\n{task}\n\nShared team contract: local-first, no hosted AI APIs, Python/FastAPI backend, SQLite persistence. Provide a concise specialist review."},
+                ], temperature=0.2)
             return {
                 "id": agent_id,
                 "name": agent["name"],
@@ -76,16 +77,17 @@ class DeveloperTeam:
             shared_reports = "\n\n".join(
                 f"{r['name']} ({r['role']}):\n{r['analysis']}" for r in successful
             )
-            coordination = await self.model.generate([
-                {
-                    "role": "system",
-                    "content": "You are ORCA's engineering coordinator. Integrate specialist reports into one execution plan. Identify agreements, conflicts, dependencies, task owners, and a recommended sequence. Do not claim code has been changed."
-                },
-                {
-                    "role": "user",
-                    "content": f"Original task:\n{task}\n\nParallel specialist reports:\n{shared_reports}"
-                }
-            ], temperature=0.2)
+            async with self.semaphore:
+                coordination = await self.model.generate([
+                    {
+                        "role": "system",
+                        "content": "You are ORCA's engineering coordinator. Integrate specialist reports into one execution plan. Identify agreements, conflicts, dependencies, task owners, and a recommended sequence. Do not claim code has been changed."
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Original task:\n{task}\n\nParallel specialist reports:\n{shared_reports}"
+                    }
+                ], temperature=0.2)
 
         return {
             "task": task,
