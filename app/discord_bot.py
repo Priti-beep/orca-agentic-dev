@@ -1,8 +1,5 @@
-"""Discord slash-command adapter for the local ORCA text companion.
-
-This process connects to Discord, but all LLM inference remains on the local
-Ollama server. It uses application commands, so the privileged Message Content
-Intent is not required.
+"""Natural-message Discord adapter for the local ORCA text companion.
+Only the configured owner is processed; no slash command or mention is required.
 """
 import asyncio
 import logging
@@ -37,6 +34,8 @@ if not OWNER_ID:
 
 intents = discord.Intents.none()
 intents.guilds = True
+intents.messages = True
+intents.message_content = True
 
 
 class OrcaDiscordBot(commands.Bot):
@@ -44,6 +43,7 @@ class OrcaDiscordBot(commands.Bot):
         super().__init__(command_prefix="!", intents=intents)
         self.model = OllamaClient()
         self.companion = Companion(self.model)
+        self.reply_lock = asyncio.Lock()
 
     async def setup_hook(self):
         memory.initialize()
@@ -74,6 +74,33 @@ async def send_long(interaction: discord.Interaction, text: str, *, ephemeral: b
     for chunk in chunks[1:]:
         await interaction.followup.send(chunk, ephemeral=ephemeral)
 
+
+@bot.event
+async def on_message(message: discord.Message):
+    # Ignore bots/webhooks and everyone except the configured owner.
+    if message.author.bot or message.webhook_id is not None:
+        return
+    if message.author.id != OWNER_ID:
+        return
+    text = (message.content or '').strip()
+    if not text:
+        return
+
+    conversation_id = f'discord:{OWNER_ID}:{message.channel.id}'
+    try:
+        async with bot.reply_lock:
+            async with message.channel.typing():
+                result = await bot.companion.reply(conversation_id, text)
+            response = result['reply'].strip()
+            chunks = [response[i:i + 1900] for i in range(0, len(response), 1900)]
+            for chunk in chunks:
+                await message.reply(chunk, mention_author=False)
+    except LocalModelError as exc:
+        logger.warning('Local model unavailable: %s', exc)
+        await message.reply('My local brain is unavailable. Check that Ollama is running.', mention_author=False)
+    except Exception:
+        logger.exception('Failed to process ordinary Discord message')
+        await message.reply('I hit a local error. Check the ORCA terminal logs.', mention_author=False)
 
 @bot.tree.command(name="nandu", description="Chat with Nandu, running on your local AI model.")
 @app_commands.describe(message="What would you like to talk about?")
