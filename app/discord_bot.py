@@ -81,10 +81,10 @@ async def nandu(interaction: discord.Interaction, message: str):
     if not owner_only(interaction):
         await interaction.response.send_message("This private ORCA instance is restricted to its owner.", ephemeral=True)
         return
-    await interaction.response.defer(thinking=True)
+    await interaction.response.defer(ephemeral=True, thinking=True)
     try:
         result = await bot.companion.reply(f"discord:{OWNER_ID}", message)
-        await send_long(interaction, result["reply"])
+        await send_long(interaction, result["reply"], ephemeral=True)
     except LocalModelError as exc:
         await interaction.followup.send(f"Local model unavailable: {exc}", ephemeral=True)
     except Exception:
