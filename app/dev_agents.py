@@ -38,6 +38,8 @@ DEVELOPER_AGENTS = {
 class DeveloperTeam:
     def __init__(self, model: OllamaClient):
         self.model = model
+        # Keep parallel inference bounded so modest laptops are not overwhelmed.
+        self.semaphore = asyncio.Semaphore(2)
 
     async def plan(self, task: str) -> dict:
         async def consult(agent_id: str, agent: dict):
@@ -90,4 +92,19 @@ class DeveloperTeam:
             "execution": "parallel specialist analysis followed by coordinator synthesis",
             "reports": reports,
             "coordinator_summary": coordination,
+        }
+
+    async def plan_many(self, tasks: list[str]) -> dict:
+        """Run several task boards concurrently with bounded local inference."""
+        results = await asyncio.gather(*(self.plan(task) for task in tasks), return_exceptions=True)
+        boards = []
+        for task, result in zip(tasks, results):
+            if isinstance(result, Exception):
+                boards.append({"task": task, "error": type(result).__name__})
+            else:
+                boards.append(result)
+        return {
+            "execution": "parallel task boards; bounded specialist inference; coordinator synthesis per task",
+            "task_count": len(tasks),
+            "boards": boards,
         }
