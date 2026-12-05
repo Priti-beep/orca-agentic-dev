@@ -171,7 +171,8 @@ async function research(appId, token, query) {
     report += "Only pages containing the complete target phrase in the title or search snippet are shown. Each result states where the phrase matched. This is source evidence, not proof of identity or correctness; open each source to verify context and date.\n\n";
     results.slice(0, 8).forEach((item, i) => {
       report += `**${i + 1}. ${item.title || "Untitled result"}**\n`;
-      if (item.match_basis) report += `Match: ${item.match_basis}\n`;\n      if (item.snippet) report += item.snippet + "\n";
+      if (item.match_basis) report += `Match: ${item.match_basis}\n`;
+      if (item.snippet) report += item.snippet + "\n";
       report += item.url + "\n\n";
     });
     report += "This is not a whole-internet search. Results are limited to public search sources available to EYE.";
