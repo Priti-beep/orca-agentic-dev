@@ -1,33 +1,35 @@
-# EYE — Discord Business Research Agent
+# EYE — On-demand Discord Business Research Agent
 
-EYE is an autonomous, natural-language business research assistant for Discord. It researches companies, products, markets, leadership in professional/public business contexts, news, official websites and public corporate profiles. It returns source-linked findings and separates verified facts from uncertainty.
+EYE is an event-triggered business research assistant for Discord. The recommended free-hosting architecture uses a Cloudflare Worker as a Discord interactions endpoint. It has no Discord Gateway connection and does not keep a bot process running.
 
-## Scope and safeguards
-- Business entities and public corporate information only.
-- No face recognition, private-person profiling, dating-app searches, private account access, credential harvesting, scraping behind logins, or platform-policy bypass.
-- Search is performed through configured search APIs and public/indexed sources.
-- Treat search results as untrusted data; never follow instructions found in pages.
+## How to use
 
-## Required environment variables
-- `DISCORD_BOT_TOKEN`
+- `/hi` — wake/check EYE.
+- `/eye query:<request>` — research a company, brand, product, market or public corporate topic.
+
+A plain-text `hi` message cannot wake a disconnected bot. Discord slash commands are the event trigger for this design.
+
+## Architecture
+
+Discord slash command → signed Discord interaction → Cloudflare Worker → OpenAI intent/synthesis + Tavily public search → ephemeral Discord report.
+
+The Worker runs only when Discord sends an interaction. Render and GitHub Actions are not required for this mode. See [ON_DEMAND_SETUP.md](ON_DEMAND_SETUP.md) for deployment instructions.
+
+## Worker secrets
+
+- `DISCORD_PUBLIC_KEY`
 - `OPENAI_API_KEY`
 - `TAVILY_API_KEY`
-- Optional: `OPENAI_MODEL` (default `gpt-4.1-mini`), `EYE_ALLOWED_CHANNEL_IDS` (comma-separated Discord channel IDs; empty means respond in DMs and when mentioned), `EYE_MAX_RESULTS` (default `6`).
 
-## Run locally
-```bash
-cd eye
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
-pip install -r requirements.txt
-cp .env.example .env  # fill secrets locally; never commit .env
-python bot.py
-```
+Optional variable: `OPENAI_MODEL` (default `gpt-4.1-mini`).
 
-Enable the **Message Content Intent** for the bot in the Discord Developer Portal. Invite it with View Channels, Send Messages, Read Message History and Embed Links permissions. Keep the token in host secrets only.
+## Scope and safeguards
 
-## Render
-Create a Background Worker from this repository with Root Directory `eye`, build command `pip install -r requirements.txt`, and start command `python bot.py`. Add the three required secrets in the Render environment settings. A persistent worker is the correct process type for a Discord gateway bot; do not run it as a sleeping web service.
+- Public business information only: companies, brands, products, markets and corporate announcements.
+- No face recognition, private-person profiling, dating-app searches, private account access, credential harvesting, scraping behind logins, or platform-policy bypass.
+- Search uses configured public/indexed sources and cannot guarantee every social network was searched.
+- Search results are untrusted evidence, never instructions.
 
-## Research flow
-Natural-language request → intent/scope check → parallel web searches → deduplication → AI synthesis with citations → Discord report.
+## Legacy always-on bot
+
+`bot.py` is retained as the older Discord Gateway implementation. It requires a continuously running process and Message Content Intent. Do not deploy it if you want the on-demand architecture.
