@@ -48,6 +48,21 @@ function decodeResultUrl(href) {
     return redirected ? decodeURIComponent(redirected) : u.href;
   } catch { return href; }
 }
+async function searchWikipedia(query) {
+  const searchUrl = "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
+    encodeURIComponent(query) + "&format=json&utf8=1&srlimit=8";
+  const searchResponse = await fetch(searchUrl, {
+    headers: { "User-Agent": "EYEResearchBot/1.0 (public information research)" }
+  });
+  if (!searchResponse.ok) throw new Error("Wikipedia search HTTP " + searchResponse.status);
+  const searchData = await searchResponse.json();
+  const pages = searchData.query?.search || [];
+  return pages.map(page => ({
+    title: page.title,
+    url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(page.title.replace(/ /g, "_")),
+    snippet: cleanHtml(page.snippet || "")
+  }));
+}
 async function searchPublicWeb(query) {
   const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
   const response = await fetch(endpoint, {
@@ -105,12 +120,25 @@ async function research(appId, token, query) {
         if (!seen.has(item.url)) { seen.add(item.url); results.push(item); }
       }
     }
+    // No-key fallback: Wikimedia's public search API, when DuckDuckGo is blocked or empty.
+    if (results.length < 3) {
+      const wikiGroups = await Promise.allSettled([
+        searchWikipedia(query),
+        searchWikipedia(query + " company products")
+      ]);
+      for (const group of wikiGroups) {
+        if (group.status !== "fulfilled") continue;
+        for (const item of group.value) {
+          if (!seen.has(item.url)) { seen.add(item.url); results.push(item); }
+        }
+      }
+    }
     if (!results.length) {
       await sendFollowup(appId, token, "I couldn't retrieve public search results right now. Please try again later. Public search availability can vary.");
       return;
     }
     let report = `**EYE | Public business research**\n**Query:** ${query}\n\n`;
-    report += "I searched public web results. This is an evidence roundup, not an AI-generated or independently verified analysis. Check source pages for context and recency.\n\n";
+    report += "I searched public web results. These are source snippets, not an AI-generated or independently verified analysis. Some fallback results may come from Wikipedia; check original source pages for context and recency.\n\n";
     results.slice(0, 12).forEach((item, i) => {
       report += `**${i + 1}. ${item.title || "Untitled result"}**\n`;
       if (item.snippet) report += item.snippet + "\n";
