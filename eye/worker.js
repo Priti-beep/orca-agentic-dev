@@ -48,6 +48,20 @@ function decodeResultUrl(href) {
     return redirected ? decodeURIComponent(redirected) : u.href;
   } catch { return href; }
 }
+function targetPhrase(query) {
+  return String(query || "")
+    .replace(/\b(company|overview|business|profile|research|information|details|products|services|competitors|industry|market|latest|news|announcements|history|official|website|about|analyse|analyze|analysis|report|exact match|find)\b/gi, " ")
+    .replace(/[^\p{L}\p{N}\s&.-]/gu, " ")
+    .replace(/\s+/g, " ").trim();
+}
+function isExactTitleMatch(title, target) {
+  const t = String(title || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const q = String(target || "").toLowerCase().replace(/\s+/g, " ").trim();
+  if (!q || !t.includes(q)) return false;
+  if (/^(list of|category:|category\s|outline of|timeline of|comparison of|disambiguation:)/i.test(t)) return false;
+  if (/\(disambiguation\)/i.test(t)) return false;
+  return true;
+}
 async function searchWikipedia(query) {
   const searchUrl = "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
     encodeURIComponent(query) + "&format=json&utf8=1&srlimit=8";
@@ -106,49 +120,53 @@ async function sendFollowup(appId, token, report) {
 }
 async function research(appId, token, query) {
   try {
+    const target = targetPhrase(query);
+    if (!target) {
+      await sendFollowup(appId, token, "Please provide the exact company, brand, product or market name you want researched.");
+      return;
+    }
     const searches = [
-      query + " official website company",
-      query + " products services market",
-      query + " latest news announcements",
-      query + " competitors industry"
+      `"${target}" official website`,
+      `"${target}" company products services`,
+      `"${target}" official announcements`,
+      `"${target}" business profile`
     ];
     const groups = await Promise.allSettled(searches.map(searchPublicWeb));
-    const seen = new Set(), results = [];
+    const seen = new Set(), candidates = [];
     for (const group of groups) {
       if (group.status !== "fulfilled") continue;
       for (const item of group.value) {
-        if (!seen.has(item.url)) { seen.add(item.url); results.push(item); }
+        if (!seen.has(item.url)) { seen.add(item.url); candidates.push(item); }
       }
     }
-    // No-key fallback: Wikimedia's public search API, when DuckDuckGo is blocked or empty.
-    if (results.length < 3) {
-      const wikiGroups = await Promise.allSettled([
-        searchWikipedia(query),
-        searchWikipedia(query + " company products")
-      ]);
-      for (const group of wikiGroups) {
+    // Wikipedia is only a no-key fallback and must still pass exact title matching.
+    if (candidates.length < 2) {
+      const wiki = await Promise.allSettled([searchWikipedia(target)]);
+      for (const group of wiki) {
         if (group.status !== "fulfilled") continue;
         for (const item of group.value) {
-          if (!seen.has(item.url)) { seen.add(item.url); results.push(item); }
+          if (!seen.has(item.url)) { seen.add(item.url); candidates.push(item); }
         }
       }
     }
+    const results = candidates.filter(item => isExactTitleMatch(item.title, target));
     if (!results.length) {
-      await sendFollowup(appId, token, "I couldn't retrieve public search results right now. Please try again later. Public search availability can vary.");
+      await sendFollowup(appId, token,
+        `**EYE | No exact title match found**\n**Your query:** ${query}\n**Target searched:** ${target}\n\nI found no result whose page title clearly matches that exact name. I have deliberately excluded loosely related pages rather than guessing. Try the full legal name, official website/domain, or a product model number. Search coverage is limited to the public sources available to this free prototype.`);
       return;
     }
-    let report = `**EYE | Public business research**\n**Query:** ${query}\n\n`;
-    report += "I searched public web results. These are source snippets, not an AI-generated or independently verified analysis. Some fallback results may come from Wikipedia; check original source pages for context and recency.\n\n";
-    results.slice(0, 12).forEach((item, i) => {
+    let report = `**EYE | Exact-name public research**\n**Your query:** ${query}\n**Exact target:** ${target}\n**Matching pages:** ${results.length}\n\n`;
+    report += "Only pages whose titles contain the exact target phrase are shown. This is a source-evidence roundup, not AI-generated analysis or proof that every detail is correct. Open each source to verify context and date.\n\n";
+    results.slice(0, 8).forEach((item, i) => {
       report += `**${i + 1}. ${item.title || "Untitled result"}**\n`;
       if (item.snippet) report += item.snippet + "\n";
       report += item.url + "\n\n";
     });
-    report += "Coverage is limited to results surfaced by the public search engine; it does not cover every website or social network.";
+    report += "This is not a whole-internet search. Results are limited to public search sources available to EYE.";
     await sendFollowup(appId, token, report);
   } catch (error) {
     console.error("EYE search failed", String(error));
-    try { await sendFollowup(appId, token, "EYE couldn't complete the public web search. Please try again later."); } catch {}
+    try { await sendFollowup(appId, token, "EYE couldn't complete the public search right now. Please try again later."); } catch {}
   }
 }
 export default {
