@@ -125,6 +125,30 @@ async function research(appId, token, query) {
 }
 export default {
   async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname === "/_setup/register" && request.method === "POST") {
+      if (!env.EYE_SETUP_KEY || request.headers.get("x-eye-setup-key") !== env.EYE_SETUP_KEY) {
+        return new Response("Not found", { status: 404 });
+      }
+      if (!env.DISCORD_BOT_TOKEN) return json({ error: "DISCORD_BOT_TOKEN secret is missing" }, 400);
+      const appId = "1578753680612659243";
+      const commands = [
+        { name: "hi", description: "Wake EYE and check that it is available" },
+        { name: "eye", description: "Research a company, brand, product or market", options: [
+          { type: 3, name: "query", description: "What should EYE research?", required: true }
+        ] }
+      ];
+      const result = await fetch(`https://discord.com/api/v10/applications/${appId}/commands`, {
+        method: "PUT",
+        headers: { "Authorization": `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify(commands)
+      });
+      const responseText = await result.text();
+      return new Response(responseText || (result.ok ? "Commands registered" : "Registration failed"), {
+        status: result.status,
+        headers: { "content-type": result.headers.get("content-type") || "text/plain" }
+      });
+    }
     if (request.method !== "POST") return new Response("EYE on-demand endpoint is ready.", { status: 200 });
     const raw = await request.text();
     if (!(await verifyDiscord(request, raw, env.DISCORD_PUBLIC_KEY))) return new Response("Invalid request signature", { status: 401 });
