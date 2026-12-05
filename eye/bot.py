@@ -178,11 +178,11 @@ async def on_message(message: discord.Message):
         busy_users.discard(message.author.id)
 
 async def main():
-    async with client:
-        await client.start(DISCORD_TOKEN)
+    try:
+        async with client:
+            await client.start(DISCORD_TOKEN)
+    finally:
+        await http.aclose()
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    finally:
-        asyncio.run(http.aclose())
+    asyncio.run(main())
