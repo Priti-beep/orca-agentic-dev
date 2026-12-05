@@ -49,8 +49,14 @@ function decodeResultUrl(href) {
   } catch { return href; }
 }
 function targetPhrase(query) {
-  return String(query || "")
-    .replace(/\b(search|look\s*up|find|show|check|research|tell\s*me\s*about|details\s*of|information\s*about|what\s*is|who\s*is|identify)\b/gi, " ")
+  const raw = String(query || "").normalize("NFKC").trim();
+  // Preserve common Indian vehicle registration identifiers as the exact target.
+  // Do this before removing instruction words such as "vehicle" or "search".
+  const registration = raw.match(/\b[A-Z]{2}\s*\d{1,2}\s*[A-Z]{1,3}\s*\d{1,4}\b/i);
+  if (registration) return registration[0].replace(/\s+/g, "").toUpperCase();
+
+  return raw
+    .replace(/\b(search|look\s*up|find|show|check|research|tell\s*me\s*about|details\s*of|information\s*about|what\s*is|who\s*is)\b/gi, " ")
     .replace(/\b(the|a|an|for|about|on|of|please)\b/gi, " ")
     .replace(/\b(vehicle|car|bike|registration|registration\s*number|number\s*plate|plate|company|overview|business|profile|information|details|products|services|competitors|industry|market|latest|news|announcements|history|official|website|analyse|analyze|analysis|report|exact\s*match)\b/gi, " ")
     .replace(/[^\p{L}\p{N}\s&.-]/gu, " ")
@@ -137,7 +143,14 @@ async function research(appId, token, query) {
       await sendFollowup(appId, token, "Please provide the exact company, brand, product or market name you want researched.");
       return;
     }
-    const searches = [
+    const isRegistration = /^[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}$/i.test(target);
+    const searches = isRegistration ? [
+      `"${target}"`,
+      target,
+      `"${target}" vehicle registration`,
+      `"${target}" public record`
+    ] : [
+      `"${target}"`,
       `"${target}" official website`,
       `"${target}" company products services`,
       `"${target}" official announcements`,
@@ -164,7 +177,7 @@ async function research(appId, token, query) {
     const results = candidates.filter(item => isExactTitleMatch(item, target));
     if (!results.length) {
       await sendFollowup(appId, token,
-        `**EYE | No exact phrase match found**\n**Your query:** ${query}\n**Search target:** ${target}\n\nI found no result containing this complete target phrase in the page title or search snippet. I have not treated partial or loosely related results as matches. For vehicle registrations, public web indexing may not contain the number; EYE cannot identify a private vehicle owner. Search coverage is limited to publicly indexed pages available to this free prototype.`);
+        `**EYE | No exact phrase match found**\n**Your query:** ${query}\n**Search target:** ${target}\n\nI found no result containing the exact target in the page title or search snippet. I have not treated partial or loosely related results as matches. For vehicle registrations, public web indexing may not contain the number; EYE cannot identify a private vehicle owner. Search coverage is limited to publicly indexed pages available to this free prototype.`);
       return;
     }
     let report = `**EYE | Exact-name public research**\n**Your query:** ${query}\n**Exact target:** ${target}\n**Matching pages:** ${results.length}\n\n`;
