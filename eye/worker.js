@@ -50,17 +50,29 @@ function decodeResultUrl(href) {
 }
 function targetPhrase(query) {
   return String(query || "")
-    .replace(/\b(company|overview|business|profile|research|information|details|products|services|competitors|industry|market|latest|news|announcements|history|official|website|about|analyse|analyze|analysis|report|exact match|find)\b/gi, " ")
+    .replace(/\b(search|look\s*up|find|show|check|research|tell\s*me\s*about|details\s*of|information\s*about|what\s*is|who\s*is|identify)\b/gi, " ")
+    .replace(/\b(the|a|an|for|about|on|of|please)\b/gi, " ")
+    .replace(/\b(vehicle|car|bike|registration|registration\s*number|number\s*plate|plate|company|overview|business|profile|information|details|products|services|competitors|industry|market|latest|news|announcements|history|official|website|analyse|analyze|analysis|report|exact\s*match)\b/gi, " ")
     .replace(/[^\p{L}\p{N}\s&.-]/gu, " ")
     .replace(/\s+/g, " ").trim();
 }
-function isExactTitleMatch(title, target) {
-  const t = String(title || "").toLowerCase().replace(/\s+/g, " ").trim();
-  const q = String(target || "").toLowerCase().replace(/\s+/g, " ").trim();
-  if (!q || !t.includes(q)) return false;
-  if (/^(list of|category:|category\s|outline of|timeline of|comparison of|disambiguation:)/i.test(t)) return false;
-  if (/\(disambiguation\)/i.test(t)) return false;
-  return true;
+function normalizeForMatch(value) {
+  return String(value || "").toLocaleLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "");
+}
+function isExactTitleMatch(item, target) {
+  const title = String(item?.title || "");
+  const snippet = String(item?.snippet || "");
+  const t = normalizeForMatch(title);
+  const s = normalizeForMatch(snippet);
+  const q = normalizeForMatch(target);
+  if (!q || q.length < 3) return false;
+  if (/^(listof|category|outlineof|timelineof|comparisonof|disambiguation)/i.test(t)) return false;
+  if (/disambiguation/i.test(title)) return false;
+  // Accept an exact contiguous target in either title or search snippet;
+  // do not treat scattered partial tokens as an exact match.
+  if (t.includes(q)) { item.match_basis = "Exact phrase in page title"; return true; }
+  if (s.includes(q)) { item.match_basis = "Exact phrase in search snippet"; return true; }
+  return false;
 }
 async function searchWikipedia(query) {
   const searchUrl = "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
@@ -149,7 +161,7 @@ async function research(appId, token, query) {
         }
       }
     }
-    const results = candidates.filter(item => isExactTitleMatch(item.title, target));
+    const results = candidates.filter(item => isExactTitleMatch(item, target));
     if (!results.length) {
       await sendFollowup(appId, token,
         `**EYE | No exact title match found**\n**Your query:** ${query}\n**Target searched:** ${target}\n\nI found no result whose page title clearly matches that exact name. I have deliberately excluded loosely related pages rather than guessing. Try the full legal name, official website/domain, or a product model number. Search coverage is limited to the public sources available to this free prototype.`);
