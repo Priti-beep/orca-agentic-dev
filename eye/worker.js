@@ -126,32 +126,6 @@ async function research(appId, token, query) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === "/setup" && request.method === "GET") {
-      return new Response(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>EYE setup</title></head><body style="font:16px system-ui;max-width:560px;margin:40px auto;padding:20px"><h2>EYE command registration</h2><p>Enter the one-time setup key saved in your Cloudflare Worker secrets, then tap Register. Your Discord bot token stays inside Cloudflare.</p><form method="post" action="/setup/register"><label>Setup key<br><input name="setup_key" type="password" required style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0 18px"></label><button style="padding:12px 18px">Register /hi and /eye</button></form></body></html>`, { headers: { "content-type": "text/html; charset=utf-8" } });
-    }
-    if (url.pathname === "/setup/register" && request.method === "POST") {
-      const form = await request.formData();
-      const setupKey = String(form.get("setup_key") || "");
-      if (!env.EYE_SETUP_KEY || setupKey !== env.EYE_SETUP_KEY) return new Response("Unauthorized", { status: 401 });
-      if (!env.DISCORD_BOT_TOKEN) return new Response("DISCORD_BOT_TOKEN secret is missing", { status: 400 });
-      const appId = "1578753680612659243";
-      const commands = [
-        { name: "hi", description: "Wake EYE and check that it is available" },
-        { name: "eye", description: "Research a company, brand, product or market", options: [
-          { type: 3, name: "query", description: "What should EYE research?", required: true }
-        ] }
-      ];
-      const result = await fetch(`https://discord.com/api/v10/applications/${appId}/commands`, {
-        method: "PUT",
-        headers: { "Authorization": `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
-        body: JSON.stringify(commands)
-      });
-      const detail = await result.text();
-      return new Response(result.ok ? "EYE commands registered successfully. You can close this page." : "Discord registration failed: " + detail, {
-        status: result.ok ? 200 : result.status,
-        headers: { "content-type": "text/plain; charset=utf-8" }
-      });
-    }
     if (request.method !== "POST") return new Response("EYE on-demand endpoint is ready.", { status: 200 });
     const raw = await request.text();
     if (!(await verifyDiscord(request, raw, env.DISCORD_PUBLIC_KEY))) return new Response("Invalid request signature", { status: 401 });
