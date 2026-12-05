@@ -164,14 +164,14 @@ async function research(appId, token, query) {
     const results = candidates.filter(item => isExactTitleMatch(item, target));
     if (!results.length) {
       await sendFollowup(appId, token,
-        `**EYE | No exact title match found**\n**Your query:** ${query}\n**Target searched:** ${target}\n\nI found no result whose page title clearly matches that exact name. I have deliberately excluded loosely related pages rather than guessing. Try the full legal name, official website/domain, or a product model number. Search coverage is limited to the public sources available to this free prototype.`);
+        `**EYE | No exact phrase match found**\n**Your query:** ${query}\n**Search target:** ${target}\n\nI found no result containing this complete target phrase in the page title or search snippet. I have not treated partial or loosely related results as matches. For vehicle registrations, public web indexing may not contain the number; EYE cannot identify a private vehicle owner. Search coverage is limited to publicly indexed pages available to this free prototype.`);
       return;
     }
     let report = `**EYE | Exact-name public research**\n**Your query:** ${query}\n**Exact target:** ${target}\n**Matching pages:** ${results.length}\n\n`;
-    report += "Only pages whose titles contain the exact target phrase are shown. This is a source-evidence roundup, not AI-generated analysis or proof that every detail is correct. Open each source to verify context and date.\n\n";
+    report += "Only pages containing the complete target phrase in the title or search snippet are shown. Each result states where the phrase matched. This is source evidence, not proof of identity or correctness; open each source to verify context and date.\n\n";
     results.slice(0, 8).forEach((item, i) => {
       report += `**${i + 1}. ${item.title || "Untitled result"}**\n`;
-      if (item.snippet) report += item.snippet + "\n";
+      if (item.match_basis) report += `Match: ${item.match_basis}\n`;\n      if (item.snippet) report += item.snippet + "\n";
       report += item.url + "\n\n";
     });
     report += "This is not a whole-internet search. Results are limited to public search sources available to EYE.";
