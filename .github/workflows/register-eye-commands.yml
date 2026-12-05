@@ -1,0 +1,23 @@
+name: Register EYE Discord commands
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Register global slash commands
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_APP_ID: "1578753680612659243"
+        run: |
+          test -n "$DISCORD_BOT_TOKEN" || { echo "DISCORD_BOT_TOKEN repository secret is missing"; exit 1; }
+          curl --fail-with-body --silent --show-error \
+            -X PUT "https://discord.com/api/v10/applications/$DISCORD_APP_ID/commands" \
+            -H "Authorization: Bot $DISCORD_BOT_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '[{"name":"hi","description":"Wake EYE and check that it is available"},{"name":"eye","description":"Research a company, brand, product or market","options":[{"type":3,"name":"query","description":"What should EYE research?","required":true}]}]'
