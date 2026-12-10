@@ -69,3 +69,20 @@ Official citizen access can be limited and authenticated. MoRTH's data-sharing p
 - Only public HTML pages on allowlisted government transport domains are opened.
 - Search-engine indexing can be incomplete; no-result is not proof that a vehicle or record does not exist.
 - This is not a live official RC verification API. The user must complete any required official verification manually.
+
+
+## Adaptive deep research for all text domains
+
+The Worker also uses an adaptive research loop for professional people queries and general business/topic queries:
+
+- Starts with domain-specific query seeds.
+- Deduplicates queries and URLs.
+- Opens only public HTML result pages, with bounded response sizes and timeouts.
+- For people research, searches and opens only professional/publication-oriented host domains (for example professional profiles, code portfolios, scholarly identifiers and publication platforms).
+- Derives a small number of follow-up searches from page titles, descriptions and extracted public page text.
+- Stops when it reaches a maximum of 3 levels, 12 queries, 8 pages, or source saturation/no new relevant results.
+- Reports the research trail and stopping reason, with source links rather than asserting that search snippets are verified facts.
+
+Vehicle research remains a separate specialist path: it prioritizes official government transport domains and does not expose owner identity or private contact/location information.
+
+These are hard resource and safety bounds, not a promise that every subject will have three productive levels. The current free public search source can rate-limit or return incomplete results. The feature branch still needs syntax/runtime tests and a live Discord test before merge/deployment.
