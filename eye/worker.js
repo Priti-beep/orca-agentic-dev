@@ -372,9 +372,14 @@ async function inspectUploadedImage(attachment, env) {
   let description="Visual model is not configured. Use the reverse-image search links and provide visible text or landmark clues in a follow-up.";
   let model="not_configured";
   if (env.AI && typeof env.AI.run==="function") {
+    let binary="";
+    for(let offset=0;offset<bytes.length;offset+=0x8000)
+      binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));
+    const imageDataUrl="data:"+type+";base64,"+btoa(binary);
     const output=await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct",{
-      image:Array.from(bytes),
-      prompt:"Analyze this image for public image provenance and scene intelligence only. Do not identify, recognize, compare, or infer the identity of any person. Do not infer private attributes. Return concise JSON with keys: scene_summary (string), visible_text (array of exact legible text), visible_logos_or_watermarks (array), objects_and_landmarks (array of non-person visual clues), public_place_clues (array), uncertainty (string). If unsure, say so. Do not guess a precise address."
+      image:imageDataUrl,
+      prompt:"Analyze this image for public image provenance and scene intelligence only. Do not identify, recognize, compare, or infer the identity of any person. Do not infer private attributes. Return concise JSON with keys: scene_summary (string), visible_text (array of exact legible text), visible_logos_or_watermarks (array), objects_and_landmarks (array of non-person visual clues), public_place_clues (array), uncertainty (string). If unsure, say so. Do not guess a precise address.",
+      max_tokens:700
     });
     description=String(output?.response||output?.description||JSON.stringify(output)).slice(0,5000);
     model="@cf/meta/llama-3.2-11b-vision-instruct";
