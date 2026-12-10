@@ -86,3 +86,22 @@ The Worker also uses an adaptive research loop for professional people queries a
 Vehicle research remains a separate specialist path: it prioritizes official government transport domains and does not expose owner identity or private contact/location information.
 
 These are hard resource and safety bounds, not a promise that every subject will have three productive levels. The current free public search source can rate-limit or return incomplete results. The feature branch still needs syntax/runtime tests and a live Discord test before merge/deployment.
+
+
+## Combined visual intelligence (Discord image attachment)
+
+The Worker supports an optional `/eye image:<attachment>` workflow:
+
+1. Accept a Discord-hosted JPG, PNG, WEBP or GIF attachment, enforce an 8 MB limit, and compute a SHA-256 fingerprint.
+2. If the Cloudflare Workers AI binding is configured, run a vision prompt that extracts scene description, legible text, logos/watermarks, objects, landmarks and public-place clues. It explicitly excludes facial recognition and identity inference.
+3. Generate bounded public-web searches from the visible clues and return source links with a research trail.
+4. Provide user-operated reverse-image search destinations (Google Lens, Bing Visual Search and TinEye). The user must upload the image to those services themselves; EYE does not silently send the photo to them.
+5. Provide a Google Maps search link based on scene clues. This is a candidate lookup, not a verified geolocation.
+
+### Limitations and privacy
+
+- Image bytes are sent to Cloudflare Workers AI only when the `AI` binding is configured. Avoid uploading confidential or sensitive images.
+- Reverse-image providers do not expose a general free API that EYE can use to search all social platforms automatically. Their public upload/search pages are offered as manual next steps.
+- Public social content can be searched when indexed by the public web search provider; private posts, login-gated content and unindexed media are not accessible.
+- A visual landmark suggestion or map search result is not proof of where a photo was taken.
+- No face recognition, unknown-person identification, private profile discovery, GPS metadata extraction or movement tracking is performed.
