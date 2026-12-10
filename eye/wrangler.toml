@@ -1,3 +1,8 @@
 name = "eye-research-agent"
 main = "worker.js"
 compatibility_date = "2026-12-05"
+
+
+# Optional visual scene analysis. Cloudflare Workers AI usage limits and terms apply.
+[ai]
+binding = "AI"

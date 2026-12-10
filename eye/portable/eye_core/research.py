@@ -42,9 +42,36 @@ def _get(url, accept="text/html"):
 
 def _norm(s): return re.sub(r"[^\\w]","",s.casefold(),flags=re.UNICODE)
 
+def is_people_research(query: str) -> bool:
+    return bool(re.search(
+        r"\b(who\s+is|profile\s+of|public\s+profile|professional\s+profile|professional\s+background|career|work\s+history|biography|publications\s+by|researcher|author|speaker|founder|executive|developer|journalist|professor)\b",
+        query, re.I
+    ))
+
+def research_target(query: str) -> str:
+    target = re.sub(
+        r"^\s*(who\s+is|profile\s+of|public\s+profile\s+of|professional\s+profile\s+of|biography\s+of|career\s+history\s+of|publications\s+by)\s+",
+        "", query.strip(), flags=re.I
+    )
+    target = re.sub(
+        r"\b(professional\s+profile|public\s+profile|career\s+history|professional\s+background|work\s+history|biography|publications|profile|researcher|author|speaker|founder|executive|developer|journalist|professor)\b",
+        " ", target, flags=re.I
+    )
+    return re.sub(r"\s+", " ", target).strip(" ,.-")
+
 def search_web(query: str, limit: int=8) -> List[Source]:
-    check_research_scope(query); target=query.strip()
-    terms=[f'"{target}"',f'"{target}" official website',f'"{target}" company products services',f'"{target}" market news']
+    check_research_scope(query); target=research_target(query)
+    people = is_people_research(query)
+    terms = (
+        [f'"{target}" professional profile biography',
+         f'"{target}" career experience professional background',
+         f'"{target}" site:linkedin.com/in',
+         f'"{target}" site:github.com',
+         f'"{target}" publications interviews conference talks',
+         f'"{target}" official website portfolio']
+        if people else
+        [f'"{target}"',f'"{target}" official website',f'"{target}" company products services',f'"{target}" market news']
+    )
     found={}
     for term in terms:
         try:
@@ -71,8 +98,8 @@ def search_web(query: str, limit: int=8) -> List[Source]:
 def make_report(query: str) -> dict:
     check_research_scope(query); sources=search_web(query)
     return {"product":"EYE","query":query,"generated_at":datetime.now(timezone.utc).isoformat(),
-      "scope":"Publicly indexed business and market information only","result_count":len(sources),
+      "scope":("Public professional information, work-related profiles, portfolios and publications" if is_people_research(query) else "Publicly indexed business and market information"),"result_count":len(sources),
       "status":"results" if sources else "no_exact_match",
-      "summary":("Sources contain the complete query phrase in their title or snippet. This is a discovery aid, not proof." if sources else "No exact phrase match found in currently available public search results."),
+      "summary":(("Public professional search results contain the query phrase. A matching name alone does not establish that a page belongs to the intended person; verify role, organization and dates." if is_people_research(query) else "Sources contain the complete query phrase in their title or snippet. This is a discovery aid, not proof.") if sources else "No exact phrase match found in currently available public search results."),
       "sources":[asdict(s) for s in sources],
       "limitations":["Not a whole-internet search.","Search coverage and snippets can be incomplete or stale.","Verify original sources and publication dates."]}
