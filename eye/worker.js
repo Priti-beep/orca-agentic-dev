@@ -374,25 +374,6 @@ async function research(appId, token, query) {
     }
     const isRegistration = /^[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}$/i.test(target);
     const peopleIntent = /\b(who\s+is|person|people|profile\s+of|public\s+profile|professional\s+profile|professional\s+background|career|work\s+history|biography|publications\s+by|researcher|author|speaker|founder|executive|developer|journalist|professor)\b/i.test(query);
-    const searches = isRegistration ? [
-      `"${target}"`,
-      target,
-      `"${target}" vehicle registration`,
-      `"${target}" public record`
-    ] : peopleIntent ? [
-      `"${target}" professional profile biography`,
-      `"${target}" career experience professional background`,
-      `"${target}" site:linkedin.com/in`,
-      `"${target}" site:github.com`,
-      `"${target}" publications interviews conference talks`,
-      `"${target}" official website portfolio`
-    ] : [
-      `"${target}"`,
-      `"${target}" official website`,
-      `"${target}" company products services`,
-      `"${target}" official announcements`,
-      `"${target}" business profile`
-    ];
     if (isRegistration) {
       const deep = await deepVehicleResearch(target);
       await sendFollowup(appId, token, vehicleEvidenceReport(target, deep));
