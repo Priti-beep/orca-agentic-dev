@@ -15,6 +15,10 @@ The portable core includes public web research, source match evidence, URL dedup
 - The existing Cloudflare Worker is event-triggered; it does not require a continuously running Discord Gateway process or the USB drive to stay connected.
 - Worker deployment instructions: [ON_DEMAND_SETUP.md](ON_DEMAND_SETUP.md) and [CLOUDFLARE_DEPLOYMENT.md](CLOUDFLARE_DEPLOYMENT.md).
 
+## People intelligence
+
+See [People Intelligence](PEOPLE_INTELLIGENCE.md) for public professional research and the local image-provenance skill. Example: `Who is [name]? Find their public professional background, portfolio and publications.` The Discord Worker currently accepts text queries; image attachment ingestion is not yet connected.
+
 ## Scope and safeguards
 
 - Public business and public-interest research only.
