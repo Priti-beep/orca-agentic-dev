@@ -289,7 +289,7 @@ function deriveFollowups(target, mode, page) {
 async function adaptiveDeepResearch(target, mode) {
   const queue=adaptiveQuerySeeds(target,mode), seenQueries=new Set(), seenUrls=new Set();
   const evidence=[], opened=[];
-  let level=0, cursor=0, stopReason="maximum depth reached";
+  let level=0, cursor=0, stopReason="maximum depth reached", failedQueries=0, successfulSearches=0;
   while (cursor<queue.length && seenQueries.size<ADAPTIVE_MAX_QUERIES && level<ADAPTIVE_MAX_LEVELS) {
     const batch=queue.slice(cursor,cursor+4); cursor+=batch.length;
     const fresh=batch.filter(q=>!seenQueries.has(q)).slice(0,ADAPTIVE_MAX_QUERIES-seenQueries.size);
@@ -297,16 +297,19 @@ async function adaptiveDeepResearch(target, mode) {
     if (!fresh.length) { stopReason="no new queries"; break; }
     const groups=await Promise.allSettled(fresh.map(searchPublicWeb));
     const newItems=[];
-    for (const g of groups) if (g.status==="fulfilled") for (const item of g.value) {
-      const u=safePublicUrl(item.url);
-      if (!u || seenUrls.has(u.href)) continue;
-      if (mode==="people" && !hostMatches(u.hostname,PROFESSIONAL_HOSTS)) continue;
-      seenUrls.add(u.href);
-      const row={title:item.title,url:u.href,snippet:item.snippet,host:u.hostname};
-      evidence.push(row); newItems.push(row);
+    for (const g of groups) {
+      if (g.status==="rejected") { failedQueries++; continue; }
+      successfulSearches++;
+      for (const item of g.value) {
+        const u=safePublicUrl(item.url);
+        if (!u || seenUrls.has(u.href)) continue;
+        if (mode==="people" && !hostMatches(u.hostname,PROFESSIONAL_HOSTS)) continue;
+        seenUrls.add(u.href);
+        const row={title:item.title,url:u.href,snippet:item.snippet,host:u.hostname};
+        evidence.push(row); newItems.push(row);
+      }
     }
-    const pageCandidates=newItems.filter(x=>mode!=="people" || hostMatches(x.host,PROFESSIONAL_HOSTS))
-      .slice(0,ADAPTIVE_MAX_PAGES-opened.length);
+    const pageCandidates=newItems.slice(0,Math.max(0,ADAPTIVE_MAX_PAGES-opened.length));
     const pages=await Promise.all(pageCandidates.map(x=>fetchPublicPage(x.url)));
     let newFollowups=0;
     for (const p of pages) if (p) {
@@ -319,13 +322,14 @@ async function adaptiveDeepResearch(target, mode) {
       }
     }
     level++;
-    const newCount=newItems.length+pages.filter(Boolean).length;
-    if (newCount===0) { stopReason="no new relevant sources"; break; }
-    if (level>1 && newCount<2 && newFollowups===0) { stopReason="research saturation"; break; }
+    if (newItems.length===0 && successfulSearches===0 && failedQueries>0) { stopReason="search provider unavailable"; break; }
+    if (newItems.length===0 && failedQueries>0) { stopReason="partial search-provider failure"; break; }
+    if (newItems.length===0) { stopReason="no indexed results returned"; break; }
+    if (level>1 && newItems.length<2 && newFollowups===0) { stopReason="research saturation"; break; }
   }
   if (seenQueries.size>=ADAPTIVE_MAX_QUERIES) stopReason="query budget reached";
   if (opened.length>=ADAPTIVE_MAX_PAGES) stopReason="page budget reached";
-  return {evidence,opened:opened.length,queries:seenQueries.size,levels:level,stopReason};
+  return {evidence,opened:opened.length,queries:seenQueries.size,levels:level,stopReason,failedQueries,successfulSearches};
 }
 function adaptiveReport(target,mode,result) {
   const lines=[
@@ -333,10 +337,11 @@ function adaptiveReport(target,mode,result) {
     `**Subject:** ${target}`,
     `**Research trail:** ${result.levels} levels · ${result.queries} queries · ${result.opened} public pages opened`,
     `**Stopping reason:** ${result.stopReason}`,
+    `**Search provider:** ${result.successfulSearches || 0} successful requests · ${result.failedQueries || 0} failed requests`,
     ""
   ];
   const unique=result.evidence.filter((x,i,a)=>a.findIndex(y=>y.url===x.url)===i).slice(0,12);
-  if (!unique.length) lines.push("No relevant public sources were discovered in the available search index.");
+  if (!unique.length) lines.push(result.failedQueries > 0 && result.successfulSearches === 0 ? "The public search provider did not return usable results. This is a search-service failure, not evidence that the subject has no public presence. Please retry later." : "The search provider responded, but returned no indexed results matching these queries. This does not establish that no public information exists.");
   for (const x of unique) lines.push(`• **${x.title||"Public source"}**\n${x.url}`);
   lines.push("");
   lines.push(mode==="people"
@@ -528,7 +533,9 @@ async function research(appId, token, query) {
       return;
     }
     const isRegistration = /^[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}$/i.test(target);
-    const peopleIntent = /\b(who\s+is|person|people|profile\s+of|public\s+profile|professional\s+profile|professional\s+background|career|work\s+history|biography|publications\s+by|researcher|author|speaker|founder|executive|developer|journalist|professor)\b/i.test(query);
+    const words = target.split(/\s+/).filter(Boolean);
+    const orgOrProductTerms = /\b(inc|llc|ltd|limited|corp|corporation|company|technologies|technology|systems|motors|automotive|model|series|product|platform|software|university|bank|group)\b/i.test(target);
+    const peopleIntent = /\b(who\s+is|person|people|profile\s+of|public\s+profile|professional\s+profile|professional\s+background|career|work\s+history|biography|publications\s+by|researcher|author|speaker|founder|executive|developer|journalist|professor)\b/i.test(query) || (words.length >= 2 && words.length <= 4 && !orgOrProductTerms);
     if (isRegistration) {
       const deep = await deepVehicleResearch(target);
       await sendFollowup(appId, token, vehicleEvidenceReport(target, deep));
