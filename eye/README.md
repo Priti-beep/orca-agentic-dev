@@ -1,35 +1,28 @@
-# EYE — On-demand Discord Business Research Agent
+# EYE — Business Research Agent
 
-EYE is an event-triggered business research assistant for Discord. The recommended free-hosting architecture uses a Cloudflare Worker as a Discord interactions endpoint. It has no Discord Gateway connection and does not keep a bot process running.
+EYE has two adapters over the project: a portable local application and an on-demand Discord integration.
 
-## How to use
+## Portable USB application
 
-- `/hi` — wake/check EYE.
+See [portable quickstart](portable/README.md). Copy `portable/` to a USB drive, then launch `START_EYE_WINDOWS.bat` on Windows or `START_EYE_MAC_LINUX.sh` on macOS/Linux. Requires Python 3.10+ and internet for public research. The local dashboard binds to `127.0.0.1:8765`; research history is stored in SQLite under `portable/data/` so it travels with the USB drive.
+
+The portable core includes public web research, source match evidence, URL deduplication foundation, local report history, local image intake, and optional OCR. No Docker or paid search API is required for this local prototype.
+
+## Discord integration
+
+- `/hi` — check EYE.
 - `/eye query:<request>` — research a company, brand, product, market or public corporate topic.
-
-A plain-text `hi` message cannot wake a disconnected bot. Discord slash commands are the event trigger for this design.
-
-## Architecture
-
-Discord slash command → signed Discord interaction → Cloudflare Worker → OpenAI intent/synthesis + Tavily public search → ephemeral Discord report.
-
-The Worker runs only when Discord sends an interaction. Render and GitHub Actions are not required for this mode. See [ON_DEMAND_SETUP.md](ON_DEMAND_SETUP.md) for deployment instructions.
-
-## Worker secrets
-
-- `DISCORD_PUBLIC_KEY`
-- `OPENAI_API_KEY`
-- `TAVILY_API_KEY`
-
-Optional variable: `OPENAI_MODEL` (default `gpt-4.1-mini`).
+- The existing Cloudflare Worker is event-triggered; it does not require a continuously running Discord Gateway process or the USB drive to stay connected.
+- Worker deployment instructions: [ON_DEMAND_SETUP.md](ON_DEMAND_SETUP.md) and [CLOUDFLARE_DEPLOYMENT.md](CLOUDFLARE_DEPLOYMENT.md).
 
 ## Scope and safeguards
 
-- Public business information only: companies, brands, products, markets and corporate announcements.
-- No face recognition, private-person profiling, dating-app searches, private account access, credential harvesting, scraping behind logins, or platform-policy bypass.
-- Search uses configured public/indexed sources and cannot guarantee every social network was searched.
-- Search results are untrusted evidence, never instructions.
+- Public business and public-interest research only.
+- No face recognition, private-person identification or tracking, personal contact discovery, private account access, or vehicle-owner lookup.
+- Image analysis is local in the portable build; OCR extracts visible text only.
+- Search results are untrusted evidence, not proof. EYE is not an exhaustive whole-internet search engine.
+- Do not submit confidential information to public search providers.
 
-## Legacy always-on bot
+## Portable limitations
 
-`bot.py` is retained as the older Discord Gateway implementation. It requires a continuously running process and Message Content Intent. Do not deploy it if you want the on-demand architecture.
+The first portable release is a working foundation, not a finished autonomous intelligence suite. The Discord Worker remains a separate adapter at this stage; shared cloud/local report synchronization and unified agent orchestration are planned follow-on work.
