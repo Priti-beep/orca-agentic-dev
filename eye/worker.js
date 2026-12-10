@@ -268,7 +268,7 @@ function deriveFollowups(target, mode, page) {
 async function adaptiveDeepResearch(target, mode) {
   const queue=adaptiveQuerySeeds(target,mode), seenQueries=new Set(), seenUrls=new Set();
   const evidence=[], opened=[];
-  let level=0, cursor=0, previousNew=0, stopReason="maximum depth reached";
+  let level=0, cursor=0, stopReason="maximum depth reached";
   while (cursor<queue.length && seenQueries.size<ADAPTIVE_MAX_QUERIES && level<ADAPTIVE_MAX_LEVELS) {
     const batch=queue.slice(cursor,cursor+4); cursor+=batch.length;
     const fresh=batch.filter(q=>!seenQueries.has(q)).slice(0,ADAPTIVE_MAX_QUERIES-seenQueries.size);
@@ -301,7 +301,6 @@ async function adaptiveDeepResearch(target, mode) {
     const newCount=newItems.length+pages.filter(Boolean).length;
     if (newCount===0) { stopReason="no new relevant sources"; break; }
     if (level>1 && newCount<2 && newFollowups===0) { stopReason="research saturation"; break; }
-    previousNew=newCount;
   }
   if (seenQueries.size>=ADAPTIVE_MAX_QUERIES) stopReason="query budget reached";
   if (opened.length>=ADAPTIVE_MAX_PAGES) stopReason="page budget reached";
@@ -407,42 +406,7 @@ async function research(appId, token, query) {
     const deep = await adaptiveDeepResearch(target,"global");
     await sendFollowup(appId, token, adaptiveReport(target,"global",deep));
     return;
-    const groups = await Promise.allSettled(searches.map(searchPublicWeb));
-    const seen = new Set(), candidates = [];
-    for (const group of groups) {
-      if (group.status !== "fulfilled") continue;
-      for (const item of group.value) {
-        if (!seen.has(item.url)) { seen.add(item.url); candidates.push(item); }
-      }
-    }
-    // Wikipedia is only a no-key fallback and must still pass exact title matching.
-    if (candidates.length < 2) {
-      const wiki = await Promise.allSettled([searchWikipedia(target)]);
-      for (const group of wiki) {
-        if (group.status !== "fulfilled") continue;
-        for (const item of group.value) {
-          if (!seen.has(item.url)) { seen.add(item.url); candidates.push(item); }
-        }
-      }
-    }
-    const results = candidates.filter(item => isExactTitleMatch(item, target));
-    if (!results.length) {
-      await sendFollowup(appId, token,
-        `**EYE | No exact phrase match found**\n**Your query:** ${query}\n**Search target:** ${target}\n\nI found no result containing the exact target in the page title or search snippet. I have not treated partial or loosely related results as matches. For vehicle registrations, public web indexing may not contain the number; EYE cannot identify a private vehicle owner. Search coverage is limited to publicly indexed pages available to this free prototype.`);
-      return;
-    }
-    let report = `**EYE | ${peopleIntent ? "Public professional research" : "Exact-name public research"}**\n**Your query:** ${query}\n**Exact target:** ${target}\n**Matching pages:** ${results.length}\n\n`;
-    report += peopleIntent
-      ? "This search focuses on public professional information, portfolios, publications and work-related profiles. A matching name is not proof that a page belongs to the intended person; verify role, organization and dates from the source. EYE does not identify people from faces, seek private contact details, or infer sensitive traits.\n\n"
-      : "Only pages containing the complete target phrase in the title or search snippet are shown. Each result states where the phrase matched. This is source evidence, not proof of identity or correctness; open each source to verify context and date.\n\n";
-    results.slice(0, 8).forEach((item, i) => {
-      report += `**${i + 1}. ${item.title || "Untitled result"}**\n`;
-      if (item.match_basis) report += `Match: ${item.match_basis}\n`;
-      if (item.snippet) report += item.snippet + "\n";
-      report += item.url + "\n\n";
-    });
-    report += "This is not a whole-internet search. Results are limited to public search sources available to EYE.";
-    await sendFollowup(appId, token, report);
+
   } catch (error) {
     console.error("EYE search failed", String(error));
     try { await sendFollowup(appId, token, "EYE couldn't complete the public search right now. Please try again later."); } catch {}
