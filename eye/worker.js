@@ -58,7 +58,7 @@ function targetPhrase(query) {
   return raw
     .replace(/\b(search|look\s*up|find|show|check|research|tell\s*me\s*about|details\s*of|information\s*about|what\s*is|who\s*is)\b/gi, " ")
     .replace(/\b(the|a|an|for|about|on|of|please)\b/gi, " ")
-    .replace(/\b(vehicle|car|bike|registration|registration\s*number|number\s*plate|plate|company|overview|business|profile|information|details|products|services|competitors|industry|market|latest|news|announcements|history|official|website|analyse|analyze|analysis|report|exact\s*match)\b/gi, " ")
+    .replace(/\b(vehicle|car|bike|registration|registration\s*number|number\s*plate|plate|company|overview|business|professional\s*profile|public\s*profile|profile\s*of|profile|career\s*history|career|work\s*history|professional\s*background|biography|publications\s*by|researcher|author|speaker|founder|executive|developer|journalist|professor|information|details|products|services|competitors|industry|market|latest|news|announcements|history|official|website|portfolio|analyse|analyze|analysis|report|exact\s*match)\b/gi, " ")
     .replace(/[^\p{L}\p{N}\s&.-]/gu, " ")
     .replace(/\s+/g, " ").trim();
 }
@@ -144,7 +144,7 @@ async function research(appId, token, query) {
       return;
     }
     const isRegistration = /^[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}$/i.test(target);
-    const peopleIntent = /\b(who\s+is|person|people|professional\s+profile|career\s+history|biography|publications\s+by|researcher|author|speaker|founder|executive|developer|journalist|professor)\b/i.test(query);
+    const peopleIntent = /\b(who\s+is|person|people|profile\s+of|public\s+profile|professional\s+profile|professional\s+background|career|work\s+history|biography|publications\s+by|researcher|author|speaker|founder|executive|developer|journalist|professor)\b/i.test(query);
     const searches = isRegistration ? [
       `"${target}"`,
       target,
