@@ -1,0 +1,25 @@
+[
+  {
+    "name": "hi",
+    "description": "Check whether EYE is awake",
+    "options": []
+  },
+  {
+    "name": "eye",
+    "description": "Research a public topic or investigate an image",
+    "options": [
+      {
+        "type": 3,
+        "name": "query",
+        "description": "A company, public professional subject or research topic",
+        "required": false
+      },
+      {
+        "type": 11,
+        "name": "image",
+        "description": "Image for provenance and public-scene investigation",
+        "required": false
+      }
+    ]
+  }
+]
