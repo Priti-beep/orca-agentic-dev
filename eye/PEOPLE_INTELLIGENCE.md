@@ -44,3 +44,28 @@ The current Discord slash-command Worker accepts text queries only. Image proven
 - [ ] Discord attachment ingestion and image provenance workflow.
 - [ ] Automated tests for routing, safeguards, OCR handling and report formatting.
 - [ ] Merge and production deployment after review.
+
+
+## Recursive deep research
+
+The Discord Worker now has a bounded recursive research path for Indian vehicle registration queries:
+
+1. Normalize the registration format and detect the registration-query intent.
+2. Run a first wave of exact-number and official-domain public searches.
+3. Deduplicate URLs and open a limited number of publicly accessible pages only on allowlisted government transport domains.
+4. Extract page titles, descriptions and text locally, then derive a small follow-up query set from evidence found on official pages.
+5. Run additional search levels with hard limits on query count, depth, page count and extracted text.
+6. Return source links and a clear statement of what was and was not verified.
+
+The Worker does not submit forms, bypass OTP/CAPTCHA, log in, scrape restricted services, or query unofficial owner-lookup/data-broker sites. It does not return names, addresses, phone numbers, GPS history or other private owner details. Other public search results are shown as source leads only, without copying snippets that might expose personal data.
+
+Official citizen access can be limited and authenticated. MoRTH's data-sharing policy describes limited non-sensitive citizen access, while more detailed datasets are restricted to eligible entities and purposes. See the official [National Register data access policy](https://morth.nic.in/sites/default/files/Policy_for_providing_access_to_information_from_National.pdf) and [2025 data-sharing policy](https://www.morth.gov.in/sites/default/files/circulars_document/Data-Sharing-policy-20082025-merged.pdf).
+
+## Current deep-research limits
+
+- Maximum 3 search levels for vehicle registrations.
+- Maximum 12 distinct search queries.
+- Maximum 8 official public pages opened.
+- Only public HTML pages on allowlisted government transport domains are opened.
+- Search-engine indexing can be incomplete; no-result is not proof that a vehicle or record does not exist.
+- This is not a live official RC verification API. The user must complete any required official verification manually.
