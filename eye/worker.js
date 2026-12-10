@@ -206,7 +206,7 @@ async function deepVehicleResearch(reg) {
     // Open only a small number of relevant, publicly accessible pages.
     const pageCandidates = found.filter(x => {
       const u = safePublicUrl(x.url);
-      return u && (isOfficialVehicleHost(u.hostname) || normalizeForMatch(x.title+" "+x.snippet).includes(normalizeForMatch(reg)));
+      return u && isOfficialVehicleHost(u.hostname);
     }).slice(0, MAX_DEEP_PAGES - opened.length);
     const pages = await Promise.all(pageCandidates.map(x => fetchPublicPage(x.url)));
     for (const p of pages) if (p) {
@@ -215,7 +215,7 @@ async function deepVehicleResearch(reg) {
     }
     level += 1;
     if (level === 1) {
-      for (const q of vehicleQueries(reg, evidence)) if (!seenQueries.has(q) && queue.length < MAX_DEEP_QUERIES) queue.push(q);
+      for (const q of vehicleQueries(reg, evidence.filter(x => isOfficialVehicleHost(x.host)))) if (!seenQueries.has(q) && queue.length < MAX_DEEP_QUERIES) queue.push(q);
     }
   }
   return {evidence:evidence.slice(0,40),opened:opened.length,queries:seenQueries.size,levels:level};
@@ -230,11 +230,11 @@ function vehicleEvidenceReport(reg, result) {
   lines.push("");
   lines.push("**Official government source leads**");
   if (!allowed.length) lines.push("No accessible official page containing this exact registration was found through public indexing. Use the official citizen service manually; it may require OTP or other authentication.");
-  for (const x of allowed.slice(0,8)) lines.push("• " + (x.title||"Official source") + (x.snippet ? " — "+x.snippet.slice(0,300) : "") + "\n" + x.url);
+  for (const x of allowed.slice(0,8)) lines.push("• " + (x.title||"Official source") + "\n" + x.url);
   lines.push("");
   lines.push("**Other public references**");
   if (!other.length) lines.push("No additional relevant public references were found.");
-  for (const x of other.slice(0,8)) lines.push("• " + (x.title||"Public reference") + (x.snippet ? " — "+x.snippet.slice(0,260) : "") + "\n" + x.url);
+  for (const x of other.slice(0,8)) lines.push("• " + (x.title||"Public reference") + "\n" + x.url);
   lines.push("");
   lines.push("**What this does not establish:** a search hit is not proof of registration, ownership, insurance validity or vehicle status. No private owner identity, address, phone number, GPS history or tracking is collected.");
   lines.push("**Official manual verification:** https://parivahan.gov.in/ and https://mparivahan.parivahan.gov.in/");
