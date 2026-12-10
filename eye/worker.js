@@ -444,7 +444,8 @@ function visualInvestigationReport(info,result) {
 async function researchImage(appId,token,attachment,env) {
   try {
     const info=await inspectUploadedImage(attachment,env);
-    const clue=info.description.replace(/[{}]/g," ").slice(0,1800);
+    const parsed=parseVisualClues(info.description);
+    const clue=[parsed.summary,...parsed.visible,...parsed.logos,...parsed.landmarks,...parsed.places].filter(Boolean).join(", ").slice(0,1800);
     const result=await visualDeepResearch(clue);
     await sendFollowup(appId,token,visualInvestigationReport(info,result));
   } catch(error) {
