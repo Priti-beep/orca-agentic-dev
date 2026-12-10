@@ -96,28 +96,49 @@ async function searchWikipedia(query) {
   }));
 }
 async function searchPublicWeb(query) {
-  const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
-  const response = await fetch(endpoint, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; EYEResearch/1.0)", "Accept": "text/html" }
-  });
-  if (!response.ok) throw new Error("Public search returned HTTP " + response.status);
-  const html = await response.text();
-  const linkPattern = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-  const snippetPattern = /<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/div>/gi;
-  const links = [];
-  let match;
-  while ((match = linkPattern.exec(html)) !== null && links.length < 8) {
-    const url = decodeResultUrl(match[1]);
-    if (!/^https?:\/\//i.test(url) || /duckduckgo\.com/i.test(new URL(url).hostname)) continue;
-    links.push({ title: cleanHtml(match[2]), url });
+  const headers = {
+    "User-Agent": "Mozilla/5.0 (compatible; EYE-Research/2.1; +https://github.com/Priti-beep/orca-agentic-dev)",
+    "Accept": "text/html,application/xhtml+xml"
+  };
+  const endpoints = [
+    "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query),
+    "https://lite.duckduckgo.com/lite/?q=" + encodeURIComponent(query)
+  ];
+  let lastError = null;
+  for (const endpoint of endpoints) {
+    try {
+      const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(9000) });
+      if (!response.ok) throw new Error("DuckDuckGo HTTP " + response.status);
+      const html = await response.text();
+      const links = [], snippets = [];
+      const patterns = [
+        /<a[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+        /<a[^>]*class=["'][^"']*result-link[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi
+      ];
+      for (const pattern of patterns) {
+        let match;
+        while ((match = pattern.exec(html)) !== null && links.length < 8) {
+          const url = decodeResultUrl(match[1]);
+          let host = "";
+          try { host = new URL(url).hostname; } catch {}
+          if (!/^https?:\/\//i.test(url) || !host || /duckduckgo\.com$/i.test(host)) continue;
+          if (!links.some(x => x.url === url)) links.push({ title: cleanHtml(match[2]), url });
+        }
+      }
+      const snippetPattern = /<(?:a|div)[^>]*class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/(?:a|div)>/gi;
+      let sm;
+      while ((sm = snippetPattern.exec(html)) !== null && snippets.length < 8) snippets.push(cleanHtml(sm[1]));
+      if (links.length) return links.map((item, i) => ({ ...item, snippet: snippets[i] || "" }));
+      lastError = new Error("DuckDuckGo returned HTML but no parseable result links (possible block or markup change).");
+    } catch (error) { lastError = error; }
   }
-  const snippets = [];
-  while ((match = snippetPattern.exec(html)) !== null && snippets.length < 8) {
-    snippets.push(cleanHtml(match[1] || match[2]));
-  }
-  return links.map((item, i) => ({ ...item, snippet: snippets[i] || "" }));
+  // A free structured fallback helps when DuckDuckGo blocks HTML requests.
+  try {
+    const fallback = await searchWikipedia(query);
+    if (fallback.length) return fallback;
+  } catch (error) { lastError = error; }
+  throw new Error("All public search sources failed: " + String(lastError?.message || "no indexed results"));
 }
-
 // Bounded recursive public-source research. Never bypass login, OTP, CAPTCHA,
 // paywalls, rate limits, or access controls. Vehicle queries are restricted to
 // non-sensitive vehicle facts; owner identity/contact/location are out of scope.
@@ -225,7 +246,7 @@ const ADAPTIVE_MAX_LEVELS = 3;
 const ADAPTIVE_MAX_QUERIES = 12;
 const ADAPTIVE_MAX_PAGES = 8;
 const PROFESSIONAL_HOSTS = [
-  "linkedin.com","github.com","orcid.org","scholar.google.com","arxiv.org",
+  "linkedin.com","github.com","wikipedia.org","orcid.org","scholar.google.com","arxiv.org",
   "doi.org","researchgate.net","medium.com","substack.com","youtube.com",
   "ted.com","crunchbase.com"
 ];
