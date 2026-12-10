@@ -325,6 +325,113 @@ function adaptiveReport(target,mode,result) {
   return lines.join("\n");
 }
 
+
+function visualQuerySeeds(clues) {
+  const terms=String(clues||"").split(/[\\n,;]+/).map(x=>x.trim()).filter(x=>x.length>2).slice(0,8);
+  const phrase=terms.join(" ");
+  if (!phrase) return [];
+  return [
+    `"${phrase}" image`,
+    `"${phrase}" photo original source`,
+    `"${phrase}" site:instagram.com OR site:facebook.com`,
+    `"${phrase}" site:x.com OR site:tiktok.com OR site:pinterest.com`,
+    `"${phrase}" landmark location`,
+    `"${phrase}" news OR blog OR gallery`
+  ];
+}
+async function inspectUploadedImage(attachment, env) {
+  const url=safePublicUrl(attachment?.url);
+  if (!url || !["cdn.discordapp.com","media.discordapp.net"].includes(url.hostname))
+    throw new Error("Only Discord-hosted image attachments are accepted.");
+  const response=await fetch(url.href,{redirect:"manual",signal:AbortSignal.timeout(10000)});
+  if (!response.ok) throw new Error("Image attachment could not be fetched.");
+  const type=(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
+  if (!["image/jpeg","image/png","image/webp","image/gif"].includes(type))
+    throw new Error("Please attach a JPG, PNG, WEBP or GIF image.");
+  const declared=Number(response.headers.get("content-length")||attachment.size||0);
+  if (declared>8*1024*1024) throw new Error("Image exceeds the 8 MB investigation limit.");
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  if (!bytes.length || bytes.length>8*1024*1024) throw new Error("Image is empty or exceeds the 8 MB limit.");
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  const sha256=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+  let description="Visual model is not configured. Use the reverse-image search links and provide visible text or landmark clues in a follow-up.";
+  let model="not_configured";
+  if (env.AI && typeof env.AI.run==="function") {
+    const output=await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct",{
+      image:Array.from(bytes),
+      prompt:"Analyze this image for public image provenance and scene intelligence only. Do not identify, recognize, compare, or infer the identity of any person. Do not infer private attributes. Return concise JSON with keys: scene_summary (string), visible_text (array of exact legible text), visible_logos_or_watermarks (array), objects_and_landmarks (array of non-person visual clues), public_place_clues (array), uncertainty (string). If unsure, say so. Do not guess a precise address."
+    });
+    description=String(output?.response||output?.description||JSON.stringify(output)).slice(0,5000);
+    model="@cf/meta/llama-3.2-11b-vision-instruct";
+  }
+  return {sha256,bytes:bytes.length,mime:type,description,model};
+}
+async function visualDeepResearch(clues) {
+  const queue=visualQuerySeeds(clues), seenQueries=new Set(), seenUrls=new Set(), evidence=[], opened=[];
+  let level=0,cursor=0,stopReason="maximum depth reached";
+  while(cursor<queue.length && seenQueries.size<12 && level<3) {
+    const batch=queue.slice(cursor,cursor+3);cursor+=batch.length;
+    const fresh=batch.filter(q=>!seenQueries.has(q)).slice(0,12-seenQueries.size);
+    fresh.forEach(q=>seenQueries.add(q));
+    if(!fresh.length) break;
+    const groups=await Promise.allSettled(fresh.map(searchPublicWeb));
+    const found=[];
+    for(const g of groups) if(g.status==="fulfilled") for(const item of g.value) {
+      const u=safePublicUrl(item.url);
+      if(!u||seenUrls.has(u.href)) continue;
+      seenUrls.add(u.href);const row={title:item.title,url:u.href,host:u.hostname};
+      evidence.push(row);found.push(row);
+    }
+    const pages=await Promise.all(found.slice(0,Math.max(0,8-opened.length)).map(x=>fetchPublicPage(x.url)));
+    for(const p of pages) if(p){opened.push(p);evidence.push({title:p.title||"Public page",url:p.url,host:p.host});}
+    level++;
+    if(found.length===0){stopReason="no new public results";break;}
+    if(level>1&&found.length<2){stopReason="source discovery saturation";break;}
+  }
+  if(seenQueries.size>=12)stopReason="query budget reached";
+  if(opened.length>=8)stopReason="page budget reached";
+  return {evidence,levels:level,queries:seenQueries.size,opened:opened.length,stopReason};
+}
+function visualInvestigationReport(info,result) {
+  const clueText=info.description;
+  const lines=[
+    "**EYE | Visual intelligence investigation**",
+    "**Image fingerprint (SHA-256):** "+info.sha256,
+    "**Image:** "+info.mime+" · "+info.bytes+" bytes",
+    "**Scene analysis:**",
+    clueText,
+    "",
+    "**Public web research:** "+result.levels+" levels · "+result.queries+" queries · "+result.opened+" pages opened",
+    "**Stopping reason:** "+result.stopReason,
+    ""
+  ];
+  const unique=result.evidence.filter((x,i,a)=>a.findIndex(y=>y.url===x.url)===i).slice(0,10);
+  if(!unique.length) lines.push("No indexed public pages were found from the available visual clues.");
+  for(const x of unique) lines.push("• "+(x.title||"Public source")+"\n"+x.url);
+  const clue=encodeURIComponent(clueText.slice(0,350));
+  lines.push("");
+  lines.push("**Reverse-image search (upload the same image manually):**");
+  lines.push("Google Lens: https://lens.google.com/");
+  lines.push("Bing Visual Search: https://www.bing.com/visualsearch");
+  lines.push("TinEye: https://tineye.com/");
+  lines.push("");
+  lines.push("**Map cross-check:** If the scene analysis contains a named public landmark or venue, search it on Google Maps: https://www.google.com/maps/search/?api=1&query="+clue);
+  lines.push("");
+  lines.push("**Important:** Search links and visually similar images are leads, not proof of original authorship or location. No facial recognition, person identification, private-profile discovery, GPS metadata extraction or movement tracking is performed. Reverse-image providers receive the image only if you upload it to them yourself.");
+  return lines.join("\n");
+}
+async function researchImage(appId,token,attachment,env) {
+  try {
+    const info=await inspectUploadedImage(attachment,env);
+    const clue=info.description.replace(/[{}]/g," ").slice(0,1800);
+    const result=await visualDeepResearch(clue);
+    await sendFollowup(appId,token,visualInvestigationReport(info,result));
+  } catch(error) {
+    console.error("EYE image investigation failed",String(error));
+    await sendFollowup(appId,token,"EYE could not inspect this image: "+String(error.message||"unknown error"));
+  }
+}
+
 function vehicleEvidenceReport(reg, result) {
   const allowed = result.evidence.filter(x => isOfficialVehicleHost(x.host));
   const other = result.evidence.filter(x => !isOfficialVehicleHost(x.host));
@@ -408,8 +515,18 @@ export default {
       return json({ type: 4, data: { content: "Hey! EYE is awake when you call. Use /eye to search public business information.", flags: 64 } });
     }
     if (command !== "eye") return json({ type: 4, data: { content: "Unknown EYE command.", flags: 64 } });
-    const query = String(optionValue(interaction.data?.options, "query") || "").trim().slice(0, 500);
-    if (!query) return json({ type: 4, data: { content: "Please provide a company, brand, product or market to research.", flags: 64 } });
+    const options=interaction.data?.options||[];
+    const imageId=optionValue(options,"image");
+    if(imageId) {
+      const attachment=interaction.data?.resolved?.attachments?.[imageId];
+      if(!attachment) return json({type:4,data:{content:"I could not read that image attachment. Please attach it again.",flags:64}});
+      if(!String(attachment.content_type||"").startsWith("image/"))
+        return json({type:4,data:{content:"Please attach an image file.",flags:64}});
+      ctx.waitUntil(researchImage(interaction.application_id,interaction.token,attachment,env));
+      return json({type:5,data:{flags:64}});
+    }
+    const query = String(optionValue(options, "query") || "").trim().slice(0, 500);
+    if (!query) return json({ type: 4, data: { content: "Provide a text query or attach an image using the image option.", flags: 64 } });
     ctx.waitUntil(research(interaction.application_id, interaction.token, query));
     return json({ type: 5, data: { flags: 64 } });
   }
