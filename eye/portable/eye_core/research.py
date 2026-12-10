@@ -44,12 +44,23 @@ def _norm(s): return re.sub(r"[^\\w]","",s.casefold(),flags=re.UNICODE)
 
 def is_people_research(query: str) -> bool:
     return bool(re.search(
-        r"\b(who\s+is|professional\s+profile|career\s+history|biography|publications\s+by|researcher|author|speaker|founder|executive|developer|journalist|professor)\b",
+        r"\b(who\s+is|profile\s+of|public\s+profile|professional\s+profile|professional\s+background|career|work\s+history|biography|publications\s+by|researcher|author|speaker|founder|executive|developer|journalist|professor)\b",
         query, re.I
     ))
 
+def research_target(query: str) -> str:
+    target = re.sub(
+        r"^\s*(who\s+is|profile\s+of|public\s+profile\s+of|professional\s+profile\s+of|biography\s+of|career\s+history\s+of|publications\s+by)\s+",
+        "", query.strip(), flags=re.I
+    )
+    target = re.sub(
+        r"\b(professional\s+profile|public\s+profile|career\s+history|professional\s+background|work\s+history|biography|publications|profile|researcher|author|speaker|founder|executive|developer|journalist|professor)\b",
+        " ", target, flags=re.I
+    )
+    return re.sub(r"\s+", " ", target).strip(" ,.-")
+
 def search_web(query: str, limit: int=8) -> List[Source]:
-    check_research_scope(query); target=query.strip()
+    check_research_scope(query); target=research_target(query)
     people = is_people_research(query)
     terms = (
         [f'"{target}" professional profile biography',
