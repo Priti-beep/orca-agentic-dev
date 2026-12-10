@@ -117,6 +117,130 @@ async function searchPublicWeb(query) {
   }
   return links.map((item, i) => ({ ...item, snippet: snippets[i] || "" }));
 }
+
+// Bounded recursive public-source research. Never bypass login, OTP, CAPTCHA,
+// paywalls, rate limits, or access controls. Vehicle queries are restricted to
+// non-sensitive vehicle facts; owner identity/contact/location are out of scope.
+const MAX_DEEP_QUERIES = 12;
+const MAX_DEEP_PAGES = 8;
+const MAX_PAGE_CHARS = 12000;
+const OFFICIAL_VEHICLE_HOSTS = new Set([
+  "parivahan.gov.in", "vahan.parivahan.gov.in", "mparivahan.parivahan.gov.in",
+  "echallan.parivahan.gov.in", "analytics.parivahan.gov.in",
+  "morth.gov.in", "morth.nic.in"
+]);
+function isOfficialVehicleHost(host) {
+  const h = String(host || "").toLowerCase();
+  return [...OFFICIAL_VEHICLE_HOSTS].some(d => h === d || h.endsWith("." + d));
+}
+function safePublicUrl(raw) {
+  try {
+    const u = new URL(raw);
+    if (!["http:", "https:"].includes(u.protocol)) return null;
+    if (u.username || u.password) return null;
+    if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|169\.254\.)/i.test(u.hostname)) return null;
+    return u;
+  } catch { return null; }
+}
+function pageText(html) {
+  return cleanHtml(String(html || "")
+    .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<\/(p|div|li|h[1-6]|tr|article|section)>/gi, "\n"));
+}
+async function fetchPublicPage(rawUrl) {
+  const u = safePublicUrl(rawUrl);
+  if (!u) return null;
+  try {
+    const response = await fetch(u.href, {
+      redirect: "manual",
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; EYE-Research/2.0)", "Accept": "text/html,application/xhtml+xml" },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!response.ok || response.status >= 300) return null;
+    const type = response.headers.get("content-type") || "";
+    if (!/text\/html|application\/xhtml\+xml/i.test(type)) return null;
+    const declared = Number(response.headers.get("content-length") || 0);
+    if (declared > 700000) return null;
+    const html = (await response.text()).slice(0, 700000);
+    const title = cleanHtml((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [,""])[1] || "");
+    const description = cleanHtml((html.match(/<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']*)["']/i) || [,""])[1] || "");
+    const text = pageText(html).slice(0, MAX_PAGE_CHARS);
+    return { url:u.href, host:u.hostname, title, description, text };
+  } catch { return null; }
+}
+function vehicleQueries(reg, evidence) {
+  const queries = [
+    `"${reg}" site:parivahan.gov.in`,
+    `"${reg}" site:vahan.parivahan.gov.in`,
+    `"${reg}" site:echallan.parivahan.gov.in`,
+    `"${reg}" site:morth.gov.in`,
+    `"${reg}" vehicle make model registration status`,
+    `"${reg}" insurance fitness PUC validity`
+  ];
+  const text = evidence.map(x => [x.title,x.snippet,x.pageText].join(" ")).join(" ").toLowerCase();
+  const makes = ["maruti","hyundai","tata motors","mahindra","honda","toyota","kia","skoda","volkswagen","bajaj","hero","tvs","royal enfield","yamaha","suzuki"];
+  for (const make of makes) if (text.includes(make)) queries.push(`"${reg}" "${make}" vehicle`);
+  return [...new Set(queries)].slice(0, MAX_DEEP_QUERIES);
+}
+async function deepVehicleResearch(reg) {
+  const queue = vehicleQueries(reg, []);
+  const seenQueries = new Set(), seenUrls = new Set(), evidence = [], opened = [];
+  let cursor = 0, level = 0;
+  while (cursor < queue.length && evidence.length < 40 && level < 3) {
+    const batch = queue.slice(cursor, cursor + 4);
+    cursor += batch.length;
+    const fresh = batch.filter(q => !seenQueries.has(q));
+    fresh.forEach(q => seenQueries.add(q));
+    if (!fresh.length) break;
+    const groups = await Promise.allSettled(fresh.map(searchPublicWeb));
+    const found = [];
+    for (const group of groups) if (group.status === "fulfilled") {
+      for (const item of group.value) {
+        if (!seenUrls.has(item.url)) {
+          seenUrls.add(item.url);
+          found.push(item);
+          evidence.push({title:item.title,url:item.url,snippet:item.snippet,host:(safePublicUrl(item.url)||{}).hostname||""});
+        }
+      }
+    }
+    // Open only a small number of relevant, publicly accessible pages.
+    const pageCandidates = found.filter(x => {
+      const u = safePublicUrl(x.url);
+      return u && (isOfficialVehicleHost(u.hostname) || normalizeForMatch(x.title+" "+x.snippet).includes(normalizeForMatch(reg)));
+    }).slice(0, MAX_DEEP_PAGES - opened.length);
+    const pages = await Promise.all(pageCandidates.map(x => fetchPublicPage(x.url)));
+    for (const p of pages) if (p) {
+      opened.push(p);
+      evidence.push({title:p.title||"Opened public page",url:p.url,snippet:p.description||p.text.slice(0,500),host:p.host,pageText:p.text.slice(0,3500)});
+    }
+    level += 1;
+    if (level === 1) {
+      for (const q of vehicleQueries(reg, evidence)) if (!seenQueries.has(q) && queue.length < MAX_DEEP_QUERIES) queue.push(q);
+    }
+  }
+  return {evidence:evidence.slice(0,40),opened:opened.length,queries:seenQueries.size,levels:level};
+}
+function vehicleEvidenceReport(reg, result) {
+  const allowed = result.evidence.filter(x => isOfficialVehicleHost(x.host));
+  const other = result.evidence.filter(x => !isOfficialVehicleHost(x.host));
+  const lines = [];
+  lines.push("**EYE | Deep vehicle research**");
+  lines.push("**Registration:** " + reg);
+  lines.push("**Research depth:** " + result.levels + " levels; " + result.queries + " queries; " + result.opened + " public pages opened.");
+  lines.push("");
+  lines.push("**Official government source leads**");
+  if (!allowed.length) lines.push("No accessible official page containing this exact registration was found through public indexing. Use the official citizen service manually; it may require OTP or other authentication.");
+  for (const x of allowed.slice(0,8)) lines.push("• " + (x.title||"Official source") + (x.snippet ? " — "+x.snippet.slice(0,300) : "") + "\n" + x.url);
+  lines.push("");
+  lines.push("**Other public references**");
+  if (!other.length) lines.push("No additional relevant public references were found.");
+  for (const x of other.slice(0,8)) lines.push("• " + (x.title||"Public reference") + (x.snippet ? " — "+x.snippet.slice(0,260) : "") + "\n" + x.url);
+  lines.push("");
+  lines.push("**What this does not establish:** a search hit is not proof of registration, ownership, insurance validity or vehicle status. No private owner identity, address, phone number, GPS history or tracking is collected.");
+  lines.push("**Official manual verification:** https://parivahan.gov.in/ and https://mparivahan.parivahan.gov.in/");
+  return lines.join("\n");
+}
+
 async function sendFollowup(appId, token, report) {
   const url = `https://discord.com/api/v10/webhooks/${appId}/${token}`;
   const chunks = [];
@@ -164,6 +288,11 @@ async function research(appId, token, query) {
       `"${target}" official announcements`,
       `"${target}" business profile`
     ];
+    if (isRegistration) {
+      const deep = await deepVehicleResearch(target);
+      await sendFollowup(appId, token, vehicleEvidenceReport(target, deep));
+      return;
+    }
     const groups = await Promise.allSettled(searches.map(searchPublicWeb));
     const seen = new Set(), candidates = [];
     for (const group of groups) {
