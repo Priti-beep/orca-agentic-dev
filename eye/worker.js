@@ -220,6 +220,112 @@ async function deepVehicleResearch(reg) {
   }
   return {evidence:evidence.slice(0,40),opened:opened.length,queries:seenQueries.size,levels:level};
 }
+
+const ADAPTIVE_MAX_LEVELS = 3;
+const ADAPTIVE_MAX_QUERIES = 12;
+const ADAPTIVE_MAX_PAGES = 8;
+const PROFESSIONAL_HOSTS = [
+  "linkedin.com","github.com","orcid.org","scholar.google.com","arxiv.org",
+  "doi.org","researchgate.net","medium.com","substack.com","youtube.com",
+  "ted.com","crunchbase.com"
+];
+function hostMatches(host, domains) {
+  const h=String(host||"").toLowerCase();
+  return domains.some(d => h===d || h.endsWith("."+d));
+}
+function adaptiveQuerySeeds(target, mode) {
+  if (mode==="people") return [
+    `"${target}" professional biography`,
+    `"${target}" career organization role`,
+    `"${target}" publications talks portfolio`,
+    `"${target}" site:linkedin.com OR site:github.com`
+  ];
+  return [
+    `"${target}" official website`,
+    `"${target}" products services`,
+    `"${target}" announcements reports`,
+    `"${target}" industry partners documentation`
+  ];
+}
+function deriveFollowups(target, mode, page) {
+  const corpus=(page.title+" "+page.description+" "+page.text.slice(0,1800)).replace(/https?:\/\/\S+/g," ");
+  const words=corpus.match(/[\p{L}][\p{L}\p{N}&.-]{3,}/gu)||[];
+  const stop=new Set(("this that with from have were will your their about official home page more read latest news contact privacy policy terms search profile professional career history biography publications author research company limited private public services products website").split(" "));
+  const useful=[];
+  for (const w of words) {
+    const k=w.toLowerCase();
+    if (stop.has(k) || normalizeForMatch(k)===normalizeForMatch(target) || useful.some(x=>normalizeForMatch(x)===normalizeForMatch(k))) continue;
+    if (/^\d+$/.test(k) || k.length>32) continue;
+    useful.push(w);
+    if (useful.length===3) break;
+  }
+  if (!useful.length) return [];
+  const clue=useful.join(" ");
+  return mode==="people"
+    ? [`"${target}" "${clue}" professional`, `"${target}" "${clue}" publication OR portfolio`]
+    : [`"${target}" "${clue}" official`, `"${target}" "${clue}" report OR documentation`];
+}
+async function adaptiveDeepResearch(target, mode) {
+  const queue=adaptiveQuerySeeds(target,mode), seenQueries=new Set(), seenUrls=new Set();
+  const evidence=[], opened=[];
+  let level=0, cursor=0, previousNew=0, stopReason="maximum depth reached";
+  while (cursor<queue.length && seenQueries.size<ADAPTIVE_MAX_QUERIES && level<ADAPTIVE_MAX_LEVELS) {
+    const batch=queue.slice(cursor,cursor+4); cursor+=batch.length;
+    const fresh=batch.filter(q=>!seenQueries.has(q)).slice(0,ADAPTIVE_MAX_QUERIES-seenQueries.size);
+    fresh.forEach(q=>seenQueries.add(q));
+    if (!fresh.length) { stopReason="no new queries"; break; }
+    const groups=await Promise.allSettled(fresh.map(searchPublicWeb));
+    const newItems=[];
+    for (const g of groups) if (g.status==="fulfilled") for (const item of g.value) {
+      const u=safePublicUrl(item.url);
+      if (!u || seenUrls.has(u.href)) continue;
+      if (mode==="people" && !hostMatches(u.hostname,PROFESSIONAL_HOSTS)) continue;
+      seenUrls.add(u.href);
+      const row={title:item.title,url:u.href,snippet:item.snippet,host:u.hostname};
+      evidence.push(row); newItems.push(row);
+    }
+    const pageCandidates=newItems.filter(x=>mode!=="people" || hostMatches(x.host,PROFESSIONAL_HOSTS))
+      .slice(0,ADAPTIVE_MAX_PAGES-opened.length);
+    const pages=await Promise.all(pageCandidates.map(x=>fetchPublicPage(x.url)));
+    let newFollowups=0;
+    for (const p of pages) if (p) {
+      opened.push(p);
+      evidence.push({title:p.title||"Public page",url:p.url,host:p.host,snippet:p.description||""});
+      for (const q of deriveFollowups(target,mode,p)) {
+        if (!seenQueries.has(q) && queue.length<ADAPTIVE_MAX_QUERIES) {
+          queue.push(q); newFollowups++;
+        }
+      }
+    }
+    level++;
+    const newCount=newItems.length+pages.filter(Boolean).length;
+    if (newCount===0) { stopReason="no new relevant sources"; break; }
+    if (level>1 && newCount<2 && newFollowups===0) { stopReason="research saturation"; break; }
+    previousNew=newCount;
+  }
+  if (seenQueries.size>=ADAPTIVE_MAX_QUERIES) stopReason="query budget reached";
+  if (opened.length>=ADAPTIVE_MAX_PAGES) stopReason="page budget reached";
+  return {evidence,opened:opened.length,queries:seenQueries.size,levels:level,stopReason};
+}
+function adaptiveReport(target,mode,result) {
+  const lines=[
+    `**EYE | Adaptive ${mode==="people"?"professional":"global"} deep research**`,
+    `**Subject:** ${target}`,
+    `**Research trail:** ${result.levels} levels · ${result.queries} queries · ${result.opened} public pages opened`,
+    `**Stopping reason:** ${result.stopReason}`,
+    ""
+  ];
+  const unique=result.evidence.filter((x,i,a)=>a.findIndex(y=>y.url===x.url)===i).slice(0,12);
+  if (!unique.length) lines.push("No relevant public sources were discovered in the available search index.");
+  for (const x of unique) lines.push(`• **${x.title||"Public source"}**\n${x.url}`);
+  lines.push("");
+  lines.push(mode==="people"
+    ? "Results are limited to public professional sources. Same-name matches are not identity confirmation; verify roles, affiliations and dates. No private contact details, personal location or sensitive traits are collected."
+    : "Sources are discovery leads, not automatically verified facts. EYE does not access private accounts, bypass access controls or infer sensitive personal details.");
+  lines.push("Search coverage is incomplete. EYE stops when new relevant sources are exhausted or a safety/resource limit is reached.");
+  return lines.join("\n");
+}
+
 function vehicleEvidenceReport(reg, result) {
   const allowed = result.evidence.filter(x => isOfficialVehicleHost(x.host));
   const other = result.evidence.filter(x => !isOfficialVehicleHost(x.host));
@@ -293,6 +399,14 @@ async function research(appId, token, query) {
       await sendFollowup(appId, token, vehicleEvidenceReport(target, deep));
       return;
     }
+    if (peopleIntent) {
+      const deep = await adaptiveDeepResearch(target,"people");
+      await sendFollowup(appId, token, adaptiveReport(target,"people",deep));
+      return;
+    }
+    const deep = await adaptiveDeepResearch(target,"global");
+    await sendFollowup(appId, token, adaptiveReport(target,"global",deep));
+    return;
     const groups = await Promise.allSettled(searches.map(searchPublicWeb));
     const seen = new Set(), candidates = [];
     for (const group of groups) {
