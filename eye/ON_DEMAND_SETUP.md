@@ -45,7 +45,9 @@ Command registration requires the Discord application's own bot token in the Aut
 
 The existing `/eye` command must be re-registered with both optional options. Discord application command option type `11` is an attachment.
 
-Example command definition (keep the same application ID and guild/global registration endpoint you already use):
+Use the complete command definition array in [`discord-commands.json`](discord-commands.json) as the request body for your existing Discord application-command registration endpoint. Keep your existing application ID and guild/global endpoint. The file includes both `/hi` and the updated `/eye` command. The `/eye` query and image options are optional, but provide one of them per invocation.
+
+Example command definition:
 
 ```json
 {
@@ -71,3 +73,10 @@ Example command definition (keep the same application ID and guild/global regist
 The Worker accepts a Discord-hosted image attachment up to 8 MB. Configure the optional Cloudflare Workers AI binding in `wrangler.toml` to enable automatic visual descriptions. Without the binding, EYE still fingerprints the image and provides manual reverse-image search links, but it cannot automatically interpret the scene.
 
 When enabled, the image bytes are sent to the configured Cloudflare Workers AI vision model. Do not upload confidential or sensitive images. Google Lens, Bing Visual Search and TinEye are user-initiated external searches: EYE does not silently upload the image to those providers.
+
+
+## Vision model activation and usage
+
+The Worker uses Cloudflare Workers AI model `@cf/meta/llama-3.2-11b-vision-instruct` when the `AI` binding is enabled. Before the first call, accept Meta's model license and acceptable-use policy for this model in Cloudflare as described in the [official model guide](https://developers.cloudflare.com/workers-ai/guides/tutorials/llama-vision-tutorial/).
+
+Workers AI currently includes a 10,000-Neuron daily free allocation. On a Free Workers plan, requests stop when the free allocation is exhausted. On a Paid Workers plan, usage beyond the daily allocation is billed at the published rate. Check the [current Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) before scaling usage. The model receives the uploaded image for scene analysis.
