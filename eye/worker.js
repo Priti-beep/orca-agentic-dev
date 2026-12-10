@@ -144,11 +144,19 @@ async function research(appId, token, query) {
       return;
     }
     const isRegistration = /^[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}$/i.test(target);
+    const peopleIntent = /\b(who\s+is|person|people|professional\s+profile|career\s+history|biography|publications\s+by|researcher|author|speaker|founder|executive|developer|journalist|professor)\b/i.test(query);
     const searches = isRegistration ? [
       `"${target}"`,
       target,
       `"${target}" vehicle registration`,
       `"${target}" public record`
+    ] : peopleIntent ? [
+      `"${target}" professional profile biography`,
+      `"${target}" career experience professional background`,
+      `"${target}" site:linkedin.com/in`,
+      `"${target}" site:github.com`,
+      `"${target}" publications interviews conference talks`,
+      `"${target}" official website portfolio`
     ] : [
       `"${target}"`,
       `"${target}" official website`,
@@ -180,8 +188,10 @@ async function research(appId, token, query) {
         `**EYE | No exact phrase match found**\n**Your query:** ${query}\n**Search target:** ${target}\n\nI found no result containing the exact target in the page title or search snippet. I have not treated partial or loosely related results as matches. For vehicle registrations, public web indexing may not contain the number; EYE cannot identify a private vehicle owner. Search coverage is limited to publicly indexed pages available to this free prototype.`);
       return;
     }
-    let report = `**EYE | Exact-name public research**\n**Your query:** ${query}\n**Exact target:** ${target}\n**Matching pages:** ${results.length}\n\n`;
-    report += "Only pages containing the complete target phrase in the title or search snippet are shown. Each result states where the phrase matched. This is source evidence, not proof of identity or correctness; open each source to verify context and date.\n\n";
+    let report = `**EYE | ${peopleIntent ? "Public professional research" : "Exact-name public research"}**\n**Your query:** ${query}\n**Exact target:** ${target}\n**Matching pages:** ${results.length}\n\n`;
+    report += peopleIntent
+      ? "This search focuses on public professional information, portfolios, publications and work-related profiles. A matching name is not proof that a page belongs to the intended person; verify role, organization and dates from the source. EYE does not identify people from faces, seek private contact details, or infer sensitive traits.\n\n"
+      : "Only pages containing the complete target phrase in the title or search snippet are shown. Each result states where the phrase matched. This is source evidence, not proof of identity or correctness; open each source to verify context and date.\n\n";
     results.slice(0, 8).forEach((item, i) => {
       report += `**${i + 1}. ${item.title || "Untitled result"}**\n`;
       if (item.match_basis) report += `Match: ${item.match_basis}\n`;
