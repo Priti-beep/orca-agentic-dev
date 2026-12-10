@@ -326,6 +326,21 @@ function adaptiveReport(target,mode,result) {
 }
 
 
+function parseVisualClues(raw) {
+  try {
+    const text=String(raw||"").trim();
+    const start=text.indexOf("{"), end=text.lastIndexOf("}");
+    if(start>=0&&end>start) {
+      const data=JSON.parse(text.slice(start,end+1));
+      const arr=k=>Array.isArray(data[k])?data[k].map(x=>String(x).trim()).filter(Boolean).slice(0,6):[];
+      const summary=String(data.scene_summary||"").trim();
+      const visible=arr("visible_text"), logos=arr("visible_logos_or_watermarks");
+      const landmarks=arr("objects_and_landmarks"), places=arr("public_place_clues");
+      return {summary,visible,logos,landmarks,places,uncertainty:String(data.uncertainty||"")};
+    }
+  } catch {}
+  return {summary:String(raw||"").slice(0,1200),visible:[],logos:[],landmarks:[],places:[],uncertainty:"The visual response could not be parsed into structured clues."};
+}
 function visualQuerySeeds(clues) {
   const terms=String(clues||"").split(/[\\n,;]+/).map(x=>x.trim()).filter(x=>x.length>2).slice(0,8);
   const phrase=terms.join(" ");
@@ -394,12 +409,18 @@ async function visualDeepResearch(clues) {
 }
 function visualInvestigationReport(info,result) {
   const clueText=info.description;
+  const clues=parseVisualClues(clueText);
+  const mapTerms=[...clues.places,...clues.landmarks].slice(0,5).join(" ");
   const lines=[
     "**EYE | Visual intelligence investigation**",
     "**Image fingerprint (SHA-256):** "+info.sha256,
     "**Image:** "+info.mime+" · "+info.bytes+" bytes",
-    "**Scene analysis:**",
-    clueText,
+    "**Scene summary:** "+(clues.summary||"No confident scene summary returned."),
+    "**Visible text:** "+(clues.visible.join("; ")||"None confidently detected."),
+    "**Logos / watermarks:** "+(clues.logos.join("; ")||"None confidently detected."),
+    "**Objects / landmarks:** "+(clues.landmarks.join("; ")||"None confidently detected."),
+    "**Public-place clues:** "+(clues.places.join("; ")||"None confidently detected."),
+    "**Uncertainty:** "+(clues.uncertainty||"Visual clues are tentative."),
     "",
     "**Public web research:** "+result.levels+" levels · "+result.queries+" queries · "+result.opened+" pages opened",
     "**Stopping reason:** "+result.stopReason,
@@ -408,7 +429,7 @@ function visualInvestigationReport(info,result) {
   const unique=result.evidence.filter((x,i,a)=>a.findIndex(y=>y.url===x.url)===i).slice(0,10);
   if(!unique.length) lines.push("No indexed public pages were found from the available visual clues.");
   for(const x of unique) lines.push("• "+(x.title||"Public source")+"\n"+x.url);
-  const clue=encodeURIComponent(clueText.slice(0,350));
+  const clue=encodeURIComponent((mapTerms||clues.summary||"public landmark").slice(0,220));
   lines.push("");
   lines.push("**Reverse-image search (upload the same image manually):**");
   lines.push("Google Lens: https://lens.google.com/");
