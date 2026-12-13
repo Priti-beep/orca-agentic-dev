@@ -45,6 +45,7 @@ function ghHeaders(env) {
   return {
     Accept: "application/vnd.github+json",
     Authorization: `Bearer ${env.ORCA_GITHUB_TOKEN}`,
+    "User-Agent": "ORCA-Launcher/1.0",
     "X-GitHub-Api-Version": "2022-11-28",
     "Content-Type": "application/json",
   };
