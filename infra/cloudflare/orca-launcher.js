@@ -93,7 +93,10 @@ async function handleDiscordInteraction(request, env, ctx) {
   const signature = request.headers.get("X-Signature-Ed25519");
   const timestamp = request.headers.get("X-Signature-Timestamp");
   const body = await request.text();
-  if (!signature || !timestamp || !env.DISCORD_PUBLIC_KEY ||
+  const timestampSeconds = Number(timestamp);
+  if (!signature || !timestamp || !Number.isFinite(timestampSeconds) ||
+      Math.abs(Date.now() / 1000 - timestampSeconds) > 300 ||
+      !env.DISCORD_PUBLIC_KEY ||
       !(await verifySignature(env.DISCORD_PUBLIC_KEY, signature, timestamp, body))) {
     return new Response("Invalid Discord request signature.", { status: 401 });
   }
