@@ -6,7 +6,6 @@ import logging
 import os
 
 import discord
-import httpx
 from discord import app_commands
 from discord.ext import commands, tasks
 from dotenv import load_dotenv
@@ -28,10 +27,7 @@ TOKEN = os.getenv("DISCORD_BOT_TOKEN", "").strip()
 OWNER_ID = int(os.getenv("ORCA_DISCORD_OWNER_ID", "0") or "0")
 GUILD_ID = int(os.getenv("ORCA_DISCORD_GUILD_ID", "0") or "0")
 REFLECTION_HOURS = max(1, int(os.getenv("ORCA_REFLECTION_INTERVAL_HOURS", "24")))
-GITHUB_TOKEN = os.getenv("ORCA_GITHUB_TOKEN", "").strip()
-GITHUB_REPOSITORY = os.getenv("ORCA_GITHUB_REPOSITORY", "Priti-beep/orca-agentic-dev").strip()
-GITHUB_WORKFLOW = "orca-session.yml"
-GITHUB_REF = "main"
+ORCA_LAUNCH_URL = os.getenv("ORCA_LAUNCH_URL", "").strip()
 
 if not TOKEN:
     raise RuntimeError("DISCORD_BOT_TOKEN is missing. Add it to your local .env file.")
@@ -45,48 +41,13 @@ intents.message_content = True
 
 
 
-async def dispatch_orca_session() -> str:
-    """Start the GitHub-hosted ORCA runner, avoiding duplicate active sessions."""
-    if not GITHUB_TOKEN:
-        raise RuntimeError("ORCA_GITHUB_TOKEN is missing. Add a fine-grained GitHub token with Actions read/write access.")
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {GITHUB_TOKEN}",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
-    base = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/actions/workflows/{GITHUB_WORKFLOW}"
-    async with httpx.AsyncClient(timeout=25) as client:
-        current = await client.get(f"{base}/runs", headers=headers, params={"per_page": 20})
-        current.raise_for_status()
-        for run in current.json().get("workflow_runs", []):
-            if run.get("status") in {"queued", "in_progress"}:
-                return f"ORCA already has a session {run['status']}. No duplicate was started."
-        response = await client.post(f"{base}/dispatches", headers=headers, json={"ref": GITHUB_REF})
-        if response.status_code != 204:
-            response.raise_for_status()
-            raise RuntimeError(f"GitHub returned unexpected status {response.status_code}")
-    return "Launch request accepted by GitHub. Ollama is starting; ORCA should appear online after startup."
-
-class OrcaLaunchView(discord.ui.View):
-    """Persistent launch control shown on ORCA's companion panel."""
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    @discord.ui.button(label="Start ORCA", style=discord.ButtonStyle.success, emoji="🐋", custom_id="orca:launch-session")
-    async def launch(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not owner_only(interaction):
-            await interaction.response.send_message("This private ORCA control is restricted to its owner.", ephemeral=True)
-            return
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        try:
-            result = await dispatch_orca_session()
-            await interaction.followup.send(result, ephemeral=True)
-        except httpx.HTTPStatusError as exc:
-            logger.exception("GitHub rejected ORCA launch request")
-            await interaction.followup.send(f"GitHub rejected the launch request (HTTP {exc.response.status_code}). Check the token's Actions permissions.", ephemeral=True)
-        except Exception as exc:
-            logger.exception("Could not launch ORCA")
-            await interaction.followup.send(f"Could not start ORCA: {exc}", ephemeral=True)
+def build_launch_view():
+    """A link button works even while the Discord gateway bot is offline."""
+    if not ORCA_LAUNCH_URL:
+        return None
+    view = discord.ui.View(timeout=None)
+    view.add_item(discord.ui.Button(label="Start ORCA", style=discord.ButtonStyle.link, emoji="🐋", url=ORCA_LAUNCH_URL))
+    return view
 
 class OrcaDiscordBot(commands.Bot):
     def __init__(self):
@@ -97,7 +58,6 @@ class OrcaDiscordBot(commands.Bot):
 
     async def setup_hook(self):
         memory.initialize()
-        self.add_view(OrcaLaunchView())
         if GUILD_ID:
             guild = discord.Object(id=GUILD_ID)
             self.tree.copy_global_to(guild=guild)
@@ -145,7 +105,9 @@ async def on_message(message: discord.Message):
             response = result['reply'].strip()
             try:
                 panel = await update_companion_panel(message.channel, text, response)
-                await panel.edit(view=OrcaLaunchView())
+                launch_view = build_launch_view()
+                if launch_view:
+                    await panel.edit(view=launch_view)
             except Exception:
                 # Avatar updates must never prevent the normal companion reply.
                 logger.exception('Could not update the pinned ORCA companion panel')
