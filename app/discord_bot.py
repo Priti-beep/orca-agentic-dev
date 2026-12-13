@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 
 from app import memory
 from app.companion import Companion
+from app.avatar import update_companion_panel
 from app.learning import reflect_new_conversations
 from app.local_llm import LocalModelError, OllamaClient
 
@@ -92,6 +93,11 @@ async def on_message(message: discord.Message):
             async with message.channel.typing():
                 result = await bot.companion.reply(conversation_id, text)
             response = result['reply'].strip()
+            try:
+                await update_companion_panel(message.channel, text, response)
+            except Exception:
+                # Avatar updates must never prevent the normal companion reply.
+                logger.exception('Could not update the pinned ORCA companion panel')
             chunks = [response[i:i + 1900] for i in range(0, len(response), 1900)]
             for chunk in chunks:
                 await message.reply(chunk, mention_author=False)
