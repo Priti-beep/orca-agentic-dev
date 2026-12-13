@@ -93,7 +93,7 @@ class Companion:
                 logger.warning('Neon history retrieval unavailable; falling back to local history: %s', exc)
         return await asyncio.to_thread(memory.recent_messages, conversation_id, 24)
 
-    async def reply(self, conversation_id: str, message: str) -> dict:
+    async def reply(self, conversation_id: str, message: str, interaction_context: str = \"\") -> dict:
         history_task = self._recent_history(conversation_id)
         historical_task = asyncio.to_thread(postgres_memory.search_messages, conversation_id, message, 12)
         history, historical, lexical, semantic, summaries = await asyncio.gather(
@@ -133,7 +133,7 @@ class Companion:
         else:
             context_parts.append("No matching saved knowledge.")
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT + "\n\n" + "\n\n".join(context_parts)},
+            {"role": "system", "content": SYSTEM_PROMPT + ("\n\nCURRENT MOMENT: " + interaction_context if interaction_context else "") + "\n\n" + "\n\n".join(context_parts)},
             *history,
             {"role": "user", "content": message},
         ]
