@@ -30,7 +30,6 @@ GUILD_ID = int(os.getenv("ORCA_DISCORD_GUILD_ID", "0") or "0")
 CHANNEL_ID = int(os.getenv("ORCA_DISCORD_CHANNEL_ID", "0") or "0")
 CHANNEL_NAME = os.getenv("ORCA_DISCORD_CHANNEL_NAME", "partner").strip().lower()
 REFLECTION_HOURS = max(1, int(os.getenv("ORCA_REFLECTION_INTERVAL_HOURS", "24")))
-ORCA_LAUNCH_URL = os.getenv("ORCA_LAUNCH_URL", "").strip() or "https://orca-launcher.creativestudio1405.workers.dev"
 
 if not TOKEN:
     raise RuntimeError("DISCORD_BOT_TOKEN is missing. Add it to your local .env file.")
@@ -43,14 +42,6 @@ intents.messages = True
 intents.message_content = True
 
 
-
-def build_launch_view():
-    """A link button works even while the Discord gateway bot is offline."""
-    if not ORCA_LAUNCH_URL:
-        return None
-    view = discord.ui.View(timeout=None)
-    view.add_item(discord.ui.Button(label="Start ORCA", style=discord.ButtonStyle.link, emoji="🐋", url=ORCA_LAUNCH_URL))
-    return view
 
 class OrcaDiscordBot(commands.Bot):
     def __init__(self):
@@ -105,9 +96,6 @@ class OrcaDiscordBot(commands.Bot):
         if channel is not None:
             try:
                 panel = await update_companion_panel(channel, "", "")
-                launch_view = build_launch_view()
-                if launch_view:
-                    await panel.edit(view=launch_view)
                 logger.info("ORCA companion panel is ready in #%s.", channel.name)
                 if os.getenv('DATABASE_URL', '').strip():
                     result = await postgres_memory.import_channel_history(channel, OWNER_ID, self.user.id)
@@ -229,9 +217,6 @@ async def panel_command(interaction: discord.Interaction):
     try:
         channel = interaction.channel
         panel = await update_companion_panel(channel, "", "")
-        view = build_launch_view()
-        if view:
-            await panel.edit(view=view)
         # Re-fetch pins: Message.pinned can be stale after Message.pin().
         pinned_messages = await channel.pins()
         pinned = any(message.id == panel.id for message in pinned_messages)
