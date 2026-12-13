@@ -62,13 +62,13 @@ def build_embed(emotion: str, image_url: Optional[str] = None) -> discord.Embed:
     emoji, label, description = EMOTIONS.get(emotion, EMOTIONS["calm"])
     embed = discord.Embed(
         title=f"{emoji} ORCA",
-        description=f"**{label}**\n{description}\n\n*My expression follows the conversation. I'm listening.*",
-        colour=discord.Colour.from_rgb(112, 126, 235),
+        description=f"**{label}**\n{description}",
+        colour=discord.Colour.from_rgb(55, 72, 130),
     )
     embed.set_footer(text=FOOTER_MARKER)
     url = image_url or _asset_url(emotion)
     if url:
-        embed.set_image(url=url)
+        # Keep the pinned companion compact beside its status text.\n        embed.set_thumbnail(url=url)
     return embed
 
 
