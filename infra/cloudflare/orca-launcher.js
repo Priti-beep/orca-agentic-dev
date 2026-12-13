@@ -142,14 +142,18 @@ async function editOriginal(interaction, content) {
 async function registerCommands(env) {
   if (!env.DISCORD_BOT_TOKEN) return new Response("Missing DISCORD_BOT_TOKEN Worker configuration.", { status: 503 });
   try {
+    const headers = {
+      Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`,
+      "Content-Type": "application/json",
+    };
     const auth = await fetch("https://discord.com/api/v10/users/@me", {
-      headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+      headers: { Authorization: headers.Authorization },
     });
     if (!auth.ok) return new Response(`Discord bot authentication failed: ${auth.status}`, { status: 502 });
     const bot = await auth.json();
     const endpoint = `https://discord.com/api/v10/applications/${bot.id}/commands`;
     const currentResponse = await fetch(endpoint, {
-      headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+      headers: { Authorization: headers.Authorization },
     });
     if (!currentResponse.ok) return new Response(`Could not read existing Discord commands: ${currentResponse.status}`, { status: 502 });
     const current = await currentResponse.json();
@@ -157,14 +161,26 @@ async function registerCommands(env) {
       { name: "start", description: "Bring ORCA online by starting its GitHub Actions session.", type: 1 },
       { name: "end", description: "Take ORCA offline by stopping its GitHub Actions session.", type: 1 },
     ];
-    const merged = [...current.filter(item => !desired.some(command => command.name === item.name && (item.type || 1) === command.type)), ...desired];
-    const response = await fetch(endpoint, {
-      method: "PUT",
-      headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
-      body: JSON.stringify(merged),
-    });
-    if (!response.ok) return new Response(`Discord command registration failed (${response.status}): ${await response.text()}`, { status: 502 });
-    return page("Discord commands registered.", "Set this Worker URL plus /discord as the Interactions Endpoint URL in the Discord Developer Portal.");
+
+    // Update only our own commands. Never bulk-PUT the global command list:
+    // a stale read or concurrent registration could erase commands owned by another component.
+    for (const command of desired) {
+      const existing = current.find(item => item.name === command.name && (item.type || 1) === command.type);
+      const response = await fetch(existing ? `${endpoint}/${existing.id}` : endpoint, {
+        method: existing ? "PUT" : "POST",
+        headers,
+        body: JSON.stringify(command),
+      });
+      if (!response.ok) {
+        const detail = (await response.text()).slice(0, 500);
+        const retryAfter = response.headers.get("Retry-After");
+        return new Response(
+          `Discord command ${command.name} registration failed (${response.status})${retryAfter ? `; retry after ${retryAfter}s` : ""}: ${detail}`,
+          { status: response.status === 429 ? 429 : 502 },
+        );
+      }
+    }
+    return page("Discord commands verified.", "The /start and /end commands were created or updated individually. Other application commands were left untouched.");
   } catch (error) {
     return new Response(`Registration failed: ${error.message}`, { status: 502 });
   }
