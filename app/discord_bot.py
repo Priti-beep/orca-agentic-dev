@@ -10,7 +10,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 from dotenv import load_dotenv
 
-from app import memory
+from app import memory, postgres_memory
 from app.companion import Companion
 from app.avatar import update_companion_panel
 from app.learning import reflect_new_conversations
@@ -62,6 +62,11 @@ class OrcaDiscordBot(commands.Bot):
 
     async def setup_hook(self):
         memory.initialize()
+        if os.getenv('DATABASE_URL', '').strip():
+            await asyncio.to_thread(postgres_memory.initialize)
+            logger.info('Neon transcript storage initialized.')
+        else:
+            logger.warning('DATABASE_URL is absent; Discord transcript persistence is disabled.')
         if GUILD_ID:
             guild = discord.Object(id=GUILD_ID)
             self.tree.copy_global_to(guild=guild)
@@ -102,6 +107,9 @@ class OrcaDiscordBot(commands.Bot):
                 if launch_view:
                     await panel.edit(view=launch_view)
                 logger.info("ORCA companion panel is ready in #%s.", channel.name)
+                if os.getenv('DATABASE_URL', '').strip():
+                    result = await postgres_memory.import_channel_history(channel, OWNER_ID, self.user.id)
+                    logger.info('Discord history import complete: %s', result)
             except discord.Forbidden:
                 logger.warning(
                     "Cannot create/pin the ORCA panel in #%s. Grant View Channel, Send Messages, "
@@ -150,6 +158,16 @@ async def on_message(message: discord.Message):
             async with message.channel.typing():
                 result = await bot.companion.reply(conversation_id, text)
             response = result['reply'].strip()
+            if os.getenv('DATABASE_URL', '').strip():
+                await asyncio.to_thread(
+                    postgres_memory.save_discord_message,
+                    message_id=message.id,
+                    conversation_id=conversation_id,
+                    channel_id=message.channel.id,
+                    guild_id=getattr(message.guild, 'id', None),
+                    role='user', author_id=message.author.id,
+                    content=text, created_at=message.created_at,
+                )
             try:
                 panel = await update_companion_panel(message.channel, text, response)
                 launch_view = build_launch_view()
@@ -160,7 +178,17 @@ async def on_message(message: discord.Message):
                 logger.exception('Could not update the pinned ORCA companion panel')
             chunks = [response[i:i + 1900] for i in range(0, len(response), 1900)]
             for chunk in chunks:
-                await message.reply(chunk, mention_author=False)
+                sent = await message.reply(chunk, mention_author=False)
+                if os.getenv('DATABASE_URL', '').strip():
+                    await asyncio.to_thread(
+                        postgres_memory.save_discord_message,
+                        message_id=sent.id,
+                        conversation_id=conversation_id,
+                        channel_id=message.channel.id,
+                        guild_id=getattr(message.guild, 'id', None),
+                        role='assistant', author_id=self.user.id,
+                        content=chunk, created_at=sent.created_at,
+                    )
     except LocalModelError as exc:
         logger.warning('Local model unavailable: %s', exc)
         await message.reply('My local brain is unavailable. Check that Ollama is running.', mention_author=False)
