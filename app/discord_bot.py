@@ -168,6 +168,37 @@ async def on_message(message: discord.Message):
         logger.exception('Failed to process ordinary Discord message')
         await message.reply('I hit a local error. Check the ORCA terminal logs.', mention_author=False)
 
+@bot.tree.command(name="panel", description="Create or refresh the pinned ORCA companion panel in this channel.")
+async def panel_command(interaction: discord.Interaction):
+    if not owner_only(interaction):
+        await interaction.response.send_message("This private ORCA instance is restricted to its owner.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    try:
+        channel = interaction.channel
+        panel = await update_companion_panel(channel, "", "")
+        view = build_launch_view()
+        if view:
+            await panel.edit(view=view)
+        # Confirm pin state instead of silently implying it was pinned.
+        pinned = panel.pinned
+        status = "created and pinned" if pinned else "created, but not pinned"
+        await interaction.followup.send(
+            f"ORCA panel {status} in #{getattr(channel, 'name', 'this channel')}. "
+            + ("" if pinned else "Grant Manage Messages and Read Message History to the bot, then run /panel again."),
+            ephemeral=True,
+        )
+    except discord.Forbidden:
+        await interaction.followup.send(
+            "Discord blocked the panel action. In Server Settings → Roles/Channel Permissions, "
+            "grant the ORCA bot View Channel, Send Messages, Embed Links, Read Message History, and Manage Messages.",
+            ephemeral=True,
+        )
+    except Exception:
+        logger.exception("Manual ORCA panel initialization failed")
+        await interaction.followup.send("I couldn't create the panel. Check the GitHub Actions run logs for the exact error.", ephemeral=True)
+
+
 @bot.tree.command(name="nandu", description="Chat with Nandu, running on your local AI model.")
 @app_commands.describe(message="What would you like to talk about?")
 async def nandu(interaction: discord.Interaction, message: str):
