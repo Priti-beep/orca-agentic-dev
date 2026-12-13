@@ -7,6 +7,8 @@ embed. GIFs should be hosted at stable HTTPS URLs and configured in the bot env.
 import os
 import re
 import logging
+import base64
+from pathlib import Path
 from typing import Optional
 
 import discord
@@ -58,7 +60,17 @@ def _asset_url(emotion: str) -> Optional[str]:
     return os.getenv(key, "").strip() or os.getenv("ORCA_AVATAR_IDLE_URL", "").strip() or None
 
 
-def build_embed(emotion: str) -> discord.Embed:
+def _avatar_path() -> Optional[Path]:
+    """Materialize the bundled portrait from its text-safe base64 asset."""
+    path = Path(__file__).resolve().parent.parent / "assets" / "orca_avatar.jpg"
+    encoded = path.with_suffix(path.suffix + ".b64")
+    if not path.exists() and encoded.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(base64.b64decode(encoded.read_text(encoding="ascii")))
+    return path if path.exists() else None
+
+
+def build_embed(emotion: str, image_url: Optional[str] = None) -> discord.Embed:
     emoji, label, description = EMOTIONS.get(emotion, EMOTIONS["calm"])
     embed = discord.Embed(
         title=f"{emoji} ORCA",
@@ -66,7 +78,7 @@ def build_embed(emotion: str) -> discord.Embed:
         colour=discord.Colour.from_rgb(112, 126, 235),
     )
     embed.set_footer(text=FOOTER_MARKER)
-    url = _asset_url(emotion)
+    url = image_url or _asset_url(emotion)
     if url:
         embed.set_image(url=url)
     return embed
@@ -94,15 +106,30 @@ async def update_companion_panel(channel: discord.abc.Messageable, user_text: st
             ):
                 panel = msg
                 break
-    embed = build_embed(emotion)
+    avatar_path = _avatar_path()
+    existing_avatar = next((item for item in panel.attachments if item.filename == "orca-avatar.jpg"), None) if panel else None
+    if existing_avatar:
+        embed = build_embed(emotion, existing_avatar.url)
+    elif avatar_path:
+        embed = build_embed(emotion, "attachment://orca-avatar.jpg")
+    else:
+        embed = build_embed(emotion)
+
     if panel is None:
-        panel = await channel.send(embed=embed)
+        if avatar_path:
+            panel = await channel.send(embed=embed, file=discord.File(avatar_path, filename="orca-avatar.jpg"))
+        else:
+            panel = await channel.send(embed=embed)
         try:
             await panel.pin(reason="Keep ORCA's live companion avatar visible in this conversation.")
         except discord.Forbidden:
             logger.warning("Cannot pin ORCA panel: grant Manage Messages permission in this channel.")
         except discord.HTTPException:
             logger.exception("Discord could not pin the ORCA companion panel.")
+    elif existing_avatar:
+        await panel.edit(embed=embed)
+    elif avatar_path:
+        await panel.edit(embed=embed, attachments=[discord.File(avatar_path, filename="orca-avatar.jpg")])
     else:
         await panel.edit(embed=embed)
     return panel
