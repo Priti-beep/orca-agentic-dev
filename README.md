@@ -6,7 +6,7 @@ ORCA is being migrated from hosted AI APIs to a local-first architecture. The co
 
 - **Local inference:** Ollama (default model: `qwen2.5:3b`; configurable).
 - **Companion:** Nandu persona with conversation context.
-- **Memory:** SQLite database stored under `data/orca.sqlite3` by default.
+- **Memory:** SQLite knowledge base stored under `data/orca.sqlite3`, with structured facts, evidence, categories, FTS5 retrieval (LIKE fallback), and rolling conversation summaries.
 - **Developer team:** Atlas (runtime), Echo (memory), Nova (orchestration), Astra (text experience/QA). Their independent planning reviews run concurrently against the same local model.
 - **API:** FastAPI.
 - **Scope:** Text-only. Voice, speech recognition and speech synthesis are explicitly out of scope.
@@ -99,8 +99,8 @@ The four specialist workers run independent analyses concurrently using `asyncio
 ## Current priorities
 
 1. Reliable local text generation and graceful model errors.
-2. Persistent conversation history and useful memory retrieval.
-3. Better long-conversation context handling and summarization.
+2. Persistent conversation history, evidence-grounded live knowledge extraction, and hybrid memory retrieval.
+3. Rolling conversation summaries and improved long-conversation continuity.
 4. Stable Nandu personality and natural text responses.
 5. Text-based proactive messages and routine awareness.
 6. Developer-team coordination and automated regression tests.
