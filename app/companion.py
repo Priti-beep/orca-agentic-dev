@@ -27,10 +27,36 @@ class Companion:
         self.model = model
         self._learning_tasks: set[asyncio.Task] = set()
 
+    async def _index_knowledge_in_background(self):
+        embedding_model = __import__("os").getenv("ORCA_EMBED_MODEL", "nomic-embed-text")
+        pending = await asyncio.to_thread(memory.get_unembedded_knowledge, 10)
+        for item in pending:
+            try:
+                vector = await self.model.embed(item["content"])
+                await asyncio.to_thread(
+                    memory.save_knowledge_embedding, item["id"], embedding_model, vector
+                )
+            except Exception as exc:
+                # Embeddings are optional: lexical retrieval remains available.
+                logger.info("Local embedding index paused: %s", exc)
+                return
+
+    async def _semantic_knowledge(self, message: str) -> list[dict]:
+        embedding_model = __import__("os").getenv("ORCA_EMBED_MODEL", "nomic-embed-text")
+        try:
+            vector = await self.model.embed(message)
+            return await asyncio.to_thread(
+                memory.search_knowledge_by_embedding, vector, 8, embedding_model
+            )
+        except Exception as exc:
+            logger.info("Semantic retrieval unavailable; using keyword search: %s", exc)
+            return []
+
     async def _learn_in_background(self, conversation_id: str, message: str):
         try:
             result = await learn_exchange(self.model, conversation_id, message)
             logger.info("Live knowledge update: %s", result)
+            await self._index_knowledge_in_background()
             summary = await maybe_summarize_conversation(self.model, conversation_id)
             if summary.get("summarized"):
                 logger.info("Conversation summary refreshed: %s", summary)
@@ -38,11 +64,18 @@ class Companion:
             logger.exception("Background knowledge extraction failed")
 
     async def reply(self, conversation_id: str, message: str) -> dict:
-        history, knowledge, summaries = await asyncio.gather(
+        history, lexical, semantic, summaries = await asyncio.gather(
             asyncio.to_thread(memory.recent_messages, conversation_id, 24),
             asyncio.to_thread(memory.search_knowledge, message, 12),
+            self._semantic_knowledge(message),
             asyncio.to_thread(memory.get_summaries, conversation_id),
         )
+        # Merge lexical and semantic hits without duplicates; lexical matches remain
+        # useful even when the optional embedding model is not installed.
+        merged = {item["id"]: item for item in lexical}
+        for item in semantic:
+            merged.setdefault(item["id"], item)
+        knowledge = list(merged.values())[:16]
         context_parts = []
         if knowledge:
             relations = await asyncio.to_thread(
@@ -50,8 +83,8 @@ class Companion:
             )
             if relations:
                 context_parts.append(
-                    "Explicit links between saved facts (use only as supporting context):\\n" +
-                    "\\n".join(
+                    "Explicit links between saved facts (use only as supporting context):\n" +
+                    "\n".join(
                         f"- {edge['source_content']} --{edge['relation']}--> {edge['target_content']}"
                         for edge in relations
                     )
