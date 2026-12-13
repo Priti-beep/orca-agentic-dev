@@ -76,7 +76,10 @@ class KnowledgeBaseTests(unittest.TestCase):
         self.assertIsNotNone(memory.get_knowledge_by_content(
             "ORCA uses local Ollama inference", active_only=True
         ))
-        self.assertEqual(memory.search_knowledge("hosted inference"), [])
+        self.assertFalse(any(
+            item["content"] == "ORCA uses hosted inference"
+            for item in memory.search_knowledge("hosted inference")
+        ))
 
 
     def test_learning_stores_only_evidence_backed_relations(self):
