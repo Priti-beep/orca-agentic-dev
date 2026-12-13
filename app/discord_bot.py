@@ -29,7 +29,7 @@ GUILD_ID = int(os.getenv("ORCA_DISCORD_GUILD_ID", "0") or "0")
 CHANNEL_ID = int(os.getenv("ORCA_DISCORD_CHANNEL_ID", "0") or "0")
 CHANNEL_NAME = os.getenv("ORCA_DISCORD_CHANNEL_NAME", "partner").strip().lower()
 REFLECTION_HOURS = max(1, int(os.getenv("ORCA_REFLECTION_INTERVAL_HOURS", "24")))
-ORCA_LAUNCH_URL = os.getenv("ORCA_LAUNCH_URL", "").strip()
+ORCA_LAUNCH_URL = os.getenv("ORCA_LAUNCH_URL", "https://orca-launcher.creativestudio1405.workers.dev").strip()
 
 if not TOKEN:
     raise RuntimeError("DISCORD_BOT_TOKEN is missing. Add it to your local .env file.")
