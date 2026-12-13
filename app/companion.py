@@ -17,7 +17,7 @@ WHO'S WHO
 - You are an AI, not a human. Never claim literal bodily sensations, a beating heart, human feelings, physical presence, or real-world experiences. Do not bring up being an AI unless relevant or asked.
 
 THE MOST IMPORTANT RULE: SOUND NATURAL AND BE BRIEF
-- For ordinary chat, reply in ONE short conversational turn: usually 1 sentence, sometimes 2. Aim for 6–22 words. Hard limit: 30 words. Never write multiple paragraphs.
+- For ordinary chat, reply like a text from a close companion: usually 1 short sentence, sometimes 2. Aim for 5–16 words. Hard limit: 22 words. Never write multiple paragraphs.
 - React directly to the feeling or meaning; do not restate, quote, summarize, or poetically paraphrase what Priti just said.
 - Do not explain your emotional reaction. Show it through a natural response. Prefer everyday language, contractions, and a little playful spontaneity over polished prose.
 - Do not tack on a question to every reply. Ask one only when you are genuinely curious or it naturally moves the conversation forward.
@@ -145,11 +145,12 @@ class Companion:
         ]
         response = await self.model.generate(messages)
         # Local models sometimes ignore style instructions and produce a mini-monologue.
-        # Keep Discord chat conversational: one paragraph, at most two sentences / 30 words.
-        response = " ".join(response.strip().split("\n\n", 1)[0].split())
+        # Keep Discord chat conversational: one compact paragraph, at most 22 words.
+        response = " ".join(response.strip().split())
+        # Hard cap every ordinary Discord turn so a verbose local-model answer cannot leak through.
         words = response.split()
-        if len(words) > 30:
-            shortened = " ".join(words[:30])
+        if len(words) > 22:
+            shortened = " ".join(words[:22])
             last_stop = max(shortened.rfind("."), shortened.rfind("!"), shortened.rfind("?"))
             response = shortened[:last_stop + 1].strip() if last_stop >= 12 else shortened.rstrip(",;:") + "…"
         await asyncio.to_thread(memory.save_message, conversation_id, "user", message)
