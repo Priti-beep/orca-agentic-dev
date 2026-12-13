@@ -51,6 +51,7 @@ class OrcaDiscordBot(commands.Bot):
         self.reply_lock = asyncio.Lock()
         # Ignore duplicate gateway deliveries during reconnects.
         self.processed_message_ids = set()
+        self.history_imported = False
 
     async def setup_hook(self):
         memory.initialize()
@@ -103,7 +104,9 @@ class OrcaDiscordBot(commands.Bot):
             try:
                 panel = await update_companion_panel(channel, "", "")
                 logger.info("ORCA companion panel is ready in #%s.", channel.name)
-                if os.getenv('DATABASE_URL', '').strip():
+                if os.getenv('DATABASE_URL', '').strip() and not self.history_imported:
+                    # Mark before starting so reconnects do not repeat a costly history scan.
+                    self.history_imported = True
                     result = await postgres_memory.import_channel_history(channel, OWNER_ID, self.user.id)
                     logger.info('Discord history import complete: %s', result)
             except discord.Forbidden:
