@@ -15,10 +15,13 @@ Set these as Worker environment variables/secrets (never commit their values):
 - `DISCORD_BOT_TOKEN` — the bot token for registering commands.
 - `DISCORD_PUBLIC_KEY` — the application's Public Key from Discord Developer Portal → General Information.
 - `ORCA_DISCORD_OWNER_ID` — your Discord user ID; only this account can run controls.
-- `GITHUB_TOKEN` — fine-grained token with Actions read/write access to this repository.
+- `ORCA_GITHUB_TOKEN` — fine-grained token with Actions read/write access to this repository.
+- `ORCA_LAUNCH_KEY` — a long random secret used to protect the manual launch, stop, and registration URLs.
 - `GITHUB_REPOSITORY` — `Priti-beep/orca-agentic-dev`.
 - `GITHUB_WORKFLOW` — `orca-session.yml` (optional; this is the default).
 - `GITHUB_REF` — `main` (optional; this is the default).
+
+The Worker reads the GitHub token and launch key using the exact `ORCA_GITHUB_TOKEN` and `ORCA_LAUNCH_KEY` names used in GitHub Actions Secrets.
 
 ### Deploy and connect
 
