@@ -232,6 +232,21 @@ def get_summaries(conversation_id: str) -> list[str]:
     return [row["summary"]] if row else []
 
 
+def get_summary_state(conversation_id: str) -> dict:
+    with _connect() as db:
+        row = db.execute("SELECT summary, through_message_id FROM conversation_summaries WHERE conversation_id=?",
+                         (conversation_id,)).fetchone()
+    return dict(row) if row else {"summary": "", "through_message_id": 0}
+
+
+def conversation_messages_after(conversation_id: str, message_id: int = 0, limit: int = 500) -> list[dict]:
+    with _connect() as db:
+        rows = db.execute("""SELECT id, role, content, created_at FROM messages
+            WHERE conversation_id=? AND id>? ORDER BY id LIMIT ?""",
+            (conversation_id, message_id, limit)).fetchall()
+    return [dict(row) for row in rows]
+
+
 def messages_after(message_id: int = 0, limit: int = 200) -> list[dict]:
     with _connect() as db:
         rows = db.execute("SELECT id, conversation_id, role, content, created_at FROM messages WHERE id>? ORDER BY id LIMIT ?",
