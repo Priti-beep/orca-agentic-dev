@@ -14,7 +14,7 @@ class OllamaClient:
         self.model = os.getenv("ORCA_MODEL", "qwen2.5:3b")
         self.timeout = float(os.getenv("ORCA_MODEL_TIMEOUT", "180"))
 
-    async def generate(self, messages: list[dict], *, temperature: float = 0.7) -> str:
+    async def generate(self, messages: list[dict], *, temperature: float = 0.82) -> str:
         payload = {
             "model": self.model,
             "messages": messages,
