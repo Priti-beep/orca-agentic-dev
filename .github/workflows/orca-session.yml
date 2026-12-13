@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Check out selected ORCA branch
         uses: actions/checkout@v4
+        with:
+          ref: feature/discord-pinned-companion
 
       - name: Set up Python
         uses: actions/setup-python@v5
