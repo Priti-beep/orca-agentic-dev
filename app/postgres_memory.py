@@ -87,11 +87,43 @@ def search_messages(conversation_id, query, limit=12):
     return list(reversed(rows))
 
 
+def save_discord_messages(records):
+    """Persist a batch of imported Discord messages in one database round-trip."""
+    if not records:
+        return 0
+    rows = [
+        (
+            int(item["message_id"]), item["conversation_id"], int(item["channel_id"]),
+            int(item["guild_id"]) if item.get("guild_id") else None,
+            item["role"], int(item["author_id"]), item["content"], item["created_at"],
+        )
+        for item in records
+    ]
+    with _connect() as db:
+        cur = db.cursor()
+        cur.executemany("""
+            INSERT INTO orca_discord_messages
+              (discord_message_id, conversation_id, channel_id, guild_id,
+               role, author_id, content, created_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (discord_message_id) DO NOTHING
+        """, rows)
+        return cur.rowcount
+
+
 async def import_channel_history(channel, owner_id, bot_id):
-    """Import only the configured owner's messages and this ORCA bot's replies."""
+    """Fetch a bounded Discord history asynchronously, then persist it off-loop."""
+    import asyncio
+
     conversation_id = f"discord:{int(owner_id)}:{int(channel.id)}"
-    imported = scanned = 0
-    async for message in channel.history(limit=None, oldest_first=True):
+    limit = max(1, int(os.getenv("ORCA_HISTORY_IMPORT_LIMIT", "500")))
+    records = []
+    scanned = 0
+
+    # Discord history iteration is async and must stay on the bot event loop.
+    # Database writes are synchronous, so collect records first and batch them
+    # in a worker thread to keep Discord heartbeats and message handling responsive.
+    async for message in channel.history(limit=limit, oldest_first=True):
         scanned += 1
         if message.webhook_id is not None:
             continue
@@ -107,14 +139,19 @@ async def import_channel_history(channel, owner_id, bot_id):
         created_at = message.created_at
         if created_at.tzinfo is None:
             created_at = created_at.replace(tzinfo=timezone.utc)
-        inserted = save_discord_message(
-            message_id=message.id, conversation_id=conversation_id,
-            channel_id=channel.id, guild_id=getattr(channel.guild, "id", None),
-            role=role, author_id=message.author.id, content=body,
-            created_at=created_at,
-        )
-        imported += int(inserted)
-    return {"scanned": scanned, "imported": imported}
+        records.append({
+            "message_id": message.id,
+            "conversation_id": conversation_id,
+            "channel_id": channel.id,
+            "guild_id": getattr(channel.guild, "id", None),
+            "role": role,
+            "author_id": message.author.id,
+            "content": body,
+            "created_at": created_at,
+        })
+
+    imported = await asyncio.to_thread(save_discord_messages, records)
+    return {"scanned": scanned, "imported": imported, "limit": limit}
 
 
 def start_companion_session(channel_id, owner_id, now=None):
