@@ -63,11 +63,17 @@ class Companion:
         except Exception:
             logger.exception("Background knowledge extraction failed")
 
+    async def _recent_history(self, conversation_id: str):
+        if conversation_id.count(':') >= 2:
+            try:
+                rows = await asyncio.to_thread(postgres_memory.recent_messages, conversation_id, 24)
+                return rows
+            except Exception as exc:
+                logger.warning('Neon history retrieval unavailable; falling back to local history: %s', exc)
+        return await asyncio.to_thread(memory.recent_messages, conversation_id, 24)
+
     async def reply(self, conversation_id: str, message: str) -> dict:
-        try:
-            history_task = asyncio.to_thread(postgres_memory.recent_messages, conversation_id, 24)
-        except Exception:
-            history_task = asyncio.to_thread(memory.recent_messages, conversation_id, 24)
+        history_task = self._recent_history(conversation_id)
         history, lexical, semantic, summaries = await asyncio.gather(
             history_task,
             asyncio.to_thread(memory.search_knowledge, message, 12),
