@@ -29,6 +29,18 @@ def initialize():
         """)
         db.execute("""CREATE INDEX IF NOT EXISTS idx_orca_discord_conversation
                       ON orca_discord_messages(conversation_id, created_at DESC)""")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS orca_companion_sessions (
+                channel_id BIGINT PRIMARY KEY,
+                owner_id BIGINT NOT NULL,
+                active BOOLEAN NOT NULL DEFAULT FALSE,
+                started_at TIMESTAMPTZ,
+                last_user_message_at TIMESTAMPTZ,
+                last_proactive_at TIMESTAMPTZ,
+                last_proactive_message_id BIGINT,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
 
 
 def save_discord_message(*, message_id, conversation_id, channel_id, guild_id,
@@ -103,3 +115,78 @@ async def import_channel_history(channel, owner_id, bot_id):
         )
         imported += int(inserted)
     return {"scanned": scanned, "imported": imported}
+
+
+def start_companion_session(channel_id, owner_id, now=None):
+    with _connect() as db:
+        db.execute("""
+            INSERT INTO orca_companion_sessions
+                (channel_id, owner_id, active, started_at, last_user_message_at,
+                 last_proactive_at, last_proactive_message_id, updated_at)
+            VALUES (%s, %s, TRUE, COALESCE(%s, NOW()), COALESCE(%s, NOW()), NULL, NULL, NOW())
+            ON CONFLICT (channel_id) DO UPDATE SET
+                owner_id=EXCLUDED.owner_id, active=TRUE, started_at=NOW(),
+                last_user_message_at=NOW(), last_proactive_at=NULL,
+                last_proactive_message_id=NULL, updated_at=NOW()
+        """, (int(channel_id), int(owner_id), now, now))
+
+
+def end_companion_session(channel_id):
+    with _connect() as db:
+        cur = db.execute("""
+            UPDATE orca_companion_sessions SET active=FALSE, updated_at=NOW()
+            WHERE channel_id=%s AND active=TRUE
+        """, (int(channel_id),))
+        return cur.rowcount > 0
+
+
+def get_companion_session(channel_id):
+    with _connect() as db:
+        row = db.execute("""
+            SELECT * FROM orca_companion_sessions WHERE channel_id=%s
+        """, (int(channel_id),)).fetchone()
+    return dict(row) if row else None
+
+
+def note_user_activity(channel_id, owner_id, created_at):
+    with _connect() as db:
+        db.execute("""
+            INSERT INTO orca_companion_sessions
+                (channel_id, owner_id, active, last_user_message_at, updated_at)
+            VALUES (%s, %s, FALSE, %s, NOW())
+            ON CONFLICT (channel_id) DO UPDATE SET
+                owner_id=EXCLUDED.owner_id,
+                last_user_message_at=EXCLUDED.last_user_message_at,
+                updated_at=NOW()
+        """, (int(channel_id), int(owner_id), created_at))
+
+
+def claim_proactive_message(channel_id, expected_last_user_message_at):
+    """Atomically claim a single proactive nudge for the current idle period."""
+    with _connect() as db:
+        cur = db.execute("""
+            UPDATE orca_companion_sessions SET last_proactive_at=NOW(), updated_at=NOW()
+            WHERE channel_id=%s AND active=TRUE
+              AND last_user_message_at=%s
+              AND (last_proactive_at IS NULL OR last_proactive_at < NOW() - INTERVAL '45 minutes')
+            RETURNING *
+        """, (int(channel_id), expected_last_user_message_at))
+        row = cur.fetchone()
+    return dict(row) if row else None
+
+
+def clear_proactive_claim(channel_id):
+    with _connect() as db:
+        db.execute("""
+            UPDATE orca_companion_sessions SET last_proactive_at=NULL, updated_at=NOW()
+            WHERE channel_id=%s
+        """, (int(channel_id),))
+
+
+def active_companion_sessions():
+    with _connect() as db:
+        rows = db.execute("""
+            SELECT * FROM orca_companion_sessions
+            WHERE active=TRUE AND last_user_message_at IS NOT NULL
+        """).fetchall()
+    return [dict(row) for row in rows]
