@@ -138,17 +138,23 @@ async function registerCommands(env) {
     });
     if (!auth.ok) return new Response(`Discord bot authentication failed: ${auth.status}`, { status: 502 });
     const bot = await auth.json();
-    for (const command of [
-      { name: "start", description: "Bring ORCA online by starting its GitHub Actions session." },
-      { name: "end", description: "Take ORCA offline by stopping its GitHub Actions session." },
-    ]) {
-      const response = await fetch(`https://discord.com/api/v10/applications/${bot.id}/commands`, {
-        method: "POST",
-        headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
-        body: JSON.stringify(command),
-      });
-      if (!response.ok) return new Response(`Discord command registration failed (${response.status}): ${await response.text()}`, { status: 502 });
-    }
+    const endpoint = `https://discord.com/api/v10/applications/${bot.id}/commands`;
+    const currentResponse = await fetch(endpoint, {
+      headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+    });
+    if (!currentResponse.ok) return new Response(`Could not read existing Discord commands: ${currentResponse.status}`, { status: 502 });
+    const current = await currentResponse.json();
+    const desired = [
+      { name: "start", description: "Bring ORCA online by starting its GitHub Actions session.", type: 1 },
+      { name: "end", description: "Take ORCA offline by stopping its GitHub Actions session.", type: 1 },
+    ];
+    const merged = [...current.filter(item => !desired.some(command => command.name === item.name && (item.type || 1) === command.type)), ...desired];
+    const response = await fetch(endpoint, {
+      method: "PUT",
+      headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify(merged),
+    });
+    if (!response.ok) return new Response(`Discord command registration failed (${response.status}): ${await response.text()}`, { status: 502 });
     return page("Discord commands registered.", "Set this Worker URL plus /discord as the Interactions Endpoint URL in the Discord Developer Portal.");
   } catch (error) {
     return new Response(`Registration failed: ${error.message}`, { status: 502 });
