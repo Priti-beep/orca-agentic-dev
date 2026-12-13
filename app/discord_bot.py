@@ -180,8 +180,9 @@ async def panel_command(interaction: discord.Interaction):
         view = build_launch_view()
         if view:
             await panel.edit(view=view)
-        # Confirm pin state instead of silently implying it was pinned.
-        pinned = panel.pinned
+        # Re-fetch pins: Message.pinned can be stale after Message.pin().
+        pinned_messages = await channel.pins()
+        pinned = any(message.id == panel.id for message in pinned_messages)
         status = "created and pinned" if pinned else "created, but not pinned"
         await interaction.followup.send(
             f"ORCA panel {status} in #{getattr(channel, 'name', 'this channel')}. "
