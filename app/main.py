@@ -98,6 +98,26 @@ async def get_memories():
     return await asyncio.to_thread(memory.list_memories)
 
 
+@app.get("/api/knowledge")
+async def get_knowledge(category: str | None = None, limit: int = 200):
+    bounded_limit = max(1, min(limit, 500))
+    return await asyncio.to_thread(memory.get_knowledge, bounded_limit, category)
+
+
+@app.get("/api/knowledge/search")
+async def search_knowledge(q: str, limit: int = 10):
+    bounded_limit = max(1, min(limit, 50))
+    return await asyncio.to_thread(memory.search_knowledge, q, bounded_limit)
+
+
+@app.delete("/api/knowledge/{item_id}")
+async def delete_knowledge(item_id: int):
+    deleted = await asyncio.to_thread(memory.deactivate_knowledge, item_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Knowledge item not found.")
+    return {"deleted": True, "id": item_id}
+
+
 @app.post("/api/developer-team/plan")
 async def developer_plan(request: PlanRequest):
     try:
