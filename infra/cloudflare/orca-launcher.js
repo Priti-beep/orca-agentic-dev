@@ -34,8 +34,12 @@ export default {
 function authorized(value, env) {
   return !!env.ORCA_LAUNCH_KEY && constantTimeEqual(value, env.ORCA_LAUNCH_KEY);
 }
+const DEFAULT_GITHUB_REPOSITORY = "Priti-beep/orca-agentic-dev";
+function repository(env) {
+  return env.GITHUB_REPOSITORY || DEFAULT_GITHUB_REPOSITORY;
+}
 function configError(env) {
-  return (!env.ORCA_GITHUB_TOKEN || !env.GITHUB_REPOSITORY) ? "Missing ORCA_GITHUB_TOKEN or GITHUB_REPOSITORY Worker configuration." : "";
+  return !env.ORCA_GITHUB_TOKEN ? "Missing ORCA_GITHUB_TOKEN Worker secret." : "";
 }
 function ghHeaders(env) {
   return {
@@ -46,7 +50,7 @@ function ghHeaders(env) {
   };
 }
 function workflowUrl(env, suffix = "") {
-  return `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/workflows/${env.GITHUB_WORKFLOW || "orca-session.yml"}${suffix}`;
+  return `https://api.github.com/repos/${repository(env)}/actions/workflows/${env.GITHUB_WORKFLOW || "orca-session.yml"}${suffix}`;
 }
 async function activeRuns(env) {
   const response = await fetch(workflowUrl(env, "/runs?per_page=50"), { headers: ghHeaders(env) });
