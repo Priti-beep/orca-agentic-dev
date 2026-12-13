@@ -105,9 +105,8 @@ class OrcaDiscordBot(commands.Bot):
                 panel = await update_companion_panel(channel, "", "")
                 logger.info("ORCA companion panel is ready in #%s.", channel.name)
                 if os.getenv('DATABASE_URL', '').strip() and not self.history_imported:
-                    # Mark before starting so reconnects do not repeat a costly history scan.
-                    self.history_imported = True
                     result = await postgres_memory.import_channel_history(channel, OWNER_ID, self.user.id)
+                    self.history_imported = True
                     logger.info('Discord history import complete: %s', result)
             except discord.Forbidden:
                 logger.warning(
