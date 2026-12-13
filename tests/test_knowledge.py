@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from app import memory
+from app import memory, learning
 
 
 class KnowledgeBaseTests(unittest.TestCase):
@@ -77,6 +77,38 @@ class KnowledgeBaseTests(unittest.TestCase):
             "ORCA uses local Ollama inference", active_only=True
         ))
         self.assertEqual(memory.search_knowledge("hosted inference"), [])
+
+
+    def test_learning_stores_only_evidence_backed_relations(self):
+        first = "ORCA is the personal companion project"
+        second = "ORCA uses a SQLite knowledge base"
+        quote = "ORCA is my personal companion project and it uses a SQLite knowledge base."
+        parsed = {
+            "memories": [
+                {"content": first, "category": "project", "confidence": 0.95, "evidence": quote},
+                {"content": second, "category": "project", "confidence": 0.95, "evidence": quote},
+            ],
+            "relations": [
+                {"source_content": first, "relation": "uses", "target_content": second, "evidence": quote},
+                {"source_content": first, "relation": "uses", "target_content": second, "evidence": "not in user text"},
+            ],
+        }
+        self.assertEqual(learning._store_candidates(parsed, quote, "test"), 2)
+        item = memory.get_knowledge_by_content(first)
+        self.assertEqual(len(memory.get_related_knowledge([item["id"]])), 1)
+
+    def test_learning_applies_explicit_supersession(self):
+        old = "ORCA uses hosted inference"
+        new = "ORCA uses local Ollama inference"
+        memory.upsert_knowledge(old, category="project")
+        quote = "Correction: ORCA uses local Ollama inference, not hosted inference."
+        parsed = {"memories": [{
+            "content": new, "category": "project", "confidence": 0.99,
+            "evidence": quote, "supersedes": old,
+        }]}
+        learning._store_candidates(parsed, quote, "test")
+        self.assertIsNone(memory.get_knowledge_by_content(old, active_only=True))
+        self.assertIsNotNone(memory.get_knowledge_by_content(new, active_only=True))
 
 
 if __name__ == "__main__":
