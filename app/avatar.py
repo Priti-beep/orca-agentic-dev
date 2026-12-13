@@ -85,6 +85,15 @@ async def update_companion_panel(channel: discord.abc.Messageable, user_text: st
          and any(embed.footer and embed.footer.text == FOOTER_MARKER for embed in msg.embeds)),
         None,
     )
+    # If pin permission is missing, reuse the existing panel from recent history
+    # rather than creating a fresh companion message on every exchange.
+    if panel is None and hasattr(channel, "history"):
+        async for msg in channel.history(limit=50):
+            if msg.author and msg.author.bot and msg.embeds and any(
+                embed.footer and embed.footer.text == FOOTER_MARKER for embed in msg.embeds
+            ):
+                panel = msg
+                break
     embed = build_embed(emotion)
     if panel is None:
         panel = await channel.send(embed=embed)
