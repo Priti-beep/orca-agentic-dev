@@ -233,6 +233,10 @@ async def start_command(interaction: discord.Interaction):
         await asyncio.to_thread(postgres_memory.start_companion_session, interaction.channel_id, OWNER_ID)
         opener = "HeYYYY Priti, where'd you disappear to? 🐋💙 Just felt like checking in. What are you up to?"
         sent = await interaction.channel.send(opener)
+        await asyncio.to_thread(postgres_memory.save_discord_message,
+            message_id=sent.id, conversation_id=f"discord:{OWNER_ID}:{interaction.channel_id}",
+            channel_id=interaction.channel_id, guild_id=getattr(interaction.guild, "id", None),
+            role="assistant", author_id=bot.user.id, content=opener, created_at=sent.created_at)
         await asyncio.to_thread(postgres_memory.mark_proactive_sent, interaction.channel_id, sent.id)
         await interaction.followup.send("Nandu's proactive mode is ON here. I'll check in when you've been quiet; use /end whenever you want me to stop. 💙", ephemeral=True)
     except Exception:
@@ -395,7 +399,13 @@ async def proactive_checkins():
                     "Helloooo, stranger. Just popping in to say hi. 💙",
                 ]
                 import random
-                sent = await channel.send(random.choice(nudges))
+                nudge = random.choice(nudges)
+                sent = await channel.send(nudge)
+                await asyncio.to_thread(postgres_memory.save_discord_message,
+                    message_id=sent.id,
+                    conversation_id=f"discord:{int(session['owner_id'])}:{int(session['channel_id'])}",
+                    channel_id=session["channel_id"], guild_id=getattr(getattr(channel, "guild", None), "id", None),
+                    role="assistant", author_id=bot.user.id, content=nudge, created_at=sent.created_at)
                 await asyncio.to_thread(postgres_memory.mark_proactive_sent, session["channel_id"], sent.id)
             except Exception:
                 await asyncio.to_thread(postgres_memory.clear_proactive_claim, session["channel_id"])
