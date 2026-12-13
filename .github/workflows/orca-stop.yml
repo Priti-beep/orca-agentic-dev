@@ -1,0 +1,20 @@
+name: Stop ORCA Discord session
+
+on:
+  workflow_dispatch:
+
+# Same concurrency group as ORCA temporary Discord session.
+# Dispatching this workflow cancels the active long-running ORCA session.
+concurrency:
+  group: orca-discord-session
+  cancel-in-progress: true
+
+jobs:
+  stop:
+    name: Stop the active ORCA session
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm ORCA session stop
+        run: |
+          echo "ORCA session stop requested."
+          echo "The shared concurrency group cancels the active ORCA Discord workflow."
