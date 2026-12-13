@@ -19,7 +19,7 @@ class OllamaClient:
             "model": self.model,
             "messages": messages,
             "stream": False,
-            "options": {"temperature": temperature},
+            "options": {"temperature": temperature, "num_predict": 160, "repeat_penalty": 1.12},
         }
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
