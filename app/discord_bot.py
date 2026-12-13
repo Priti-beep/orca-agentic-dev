@@ -29,7 +29,7 @@ GUILD_ID = int(os.getenv("ORCA_DISCORD_GUILD_ID", "0") or "0")
 CHANNEL_ID = int(os.getenv("ORCA_DISCORD_CHANNEL_ID", "0") or "0")
 CHANNEL_NAME = os.getenv("ORCA_DISCORD_CHANNEL_NAME", "partner").strip().lower()
 REFLECTION_HOURS = max(1, int(os.getenv("ORCA_REFLECTION_INTERVAL_HOURS", "24")))
-ORCA_LAUNCH_URL = os.getenv("ORCA_LAUNCH_URL", "https://orca-launcher.creativestudio1405.workers.dev").strip()
+ORCA_LAUNCH_URL = os.getenv("ORCA_LAUNCH_URL", "").strip() or "https://orca-launcher.creativestudio1405.workers.dev"
 
 if not TOKEN:
     raise RuntimeError("DISCORD_BOT_TOKEN is missing. Add it to your local .env file.")
@@ -57,6 +57,8 @@ class OrcaDiscordBot(commands.Bot):
         self.model = OllamaClient()
         self.companion = Companion(self.model)
         self.reply_lock = asyncio.Lock()
+        # Ignore duplicate gateway deliveries during reconnects.
+        self.processed_message_ids = set()
 
     async def setup_hook(self):
         memory.initialize()
@@ -131,6 +133,13 @@ async def on_message(message: discord.Message):
         return
     if message.author.id != OWNER_ID:
         return
+    if message.id in bot.processed_message_ids:
+        logger.info('Ignoring duplicate Discord event for message %s', message.id)
+        return
+    bot.processed_message_ids.add(message.id)
+    if len(bot.processed_message_ids) > 5000:
+        bot.processed_message_ids.clear()
+        bot.processed_message_ids.add(message.id)
     text = (message.content or '').strip()
     if not text:
         return
