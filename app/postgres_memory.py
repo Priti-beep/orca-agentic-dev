@@ -175,6 +175,15 @@ def claim_proactive_message(channel_id, expected_last_user_message_at):
     return dict(row) if row else None
 
 
+def mark_proactive_sent(channel_id, message_id=None):
+    with _connect() as db:
+        db.execute("""
+            UPDATE orca_companion_sessions
+            SET last_proactive_at=NOW(), last_proactive_message_id=%s, updated_at=NOW()
+            WHERE channel_id=%s AND active=TRUE
+        """, (int(message_id) if message_id else None, int(channel_id)))
+
+
 def clear_proactive_claim(channel_id):
     with _connect() as db:
         db.execute("""
