@@ -36,3 +36,29 @@ app/avatar.py uses lightweight text cues from the owner's message first, then th
 ## Current flow
 
 Owner message -> existing Companion.reply() -> infer avatar expression -> edit the existing pinned panel -> send the normal ORCA reply.
+
+
+## Start and stop the actual GitHub Actions runtime
+
+The Discord `/start` and `/end` commands control the workflow that runs Ollama and the Discord gateway bot. They are not just conversation-mode toggles.
+
+The Cloudflare Worker source is `infra/cloudflare/orca-launcher.js`. Deploy that file to the existing ORCA launcher Worker, then configure these Worker secrets/variables:
+
+- `LAUNCH_KEY`: same long random key already used by the launch URL.
+- `GITHUB_TOKEN`: fine-grained GitHub token with Actions read/write permission for this repository.
+- `GITHUB_REPOSITORY`: `Priti-beep/orca-agentic-dev`.
+- `GITHUB_WORKFLOW`: `orca-session.yml` (optional; this is the default).
+- `GITHUB_REF`: `main` (optional; this is the default).
+- `DISCORD_BOT_TOKEN`: the Discord bot token.
+- `DISCORD_PUBLIC_KEY`: the application's Public Key from Discord Developer Portal → General Information.
+- `ORCA_DISCORD_OWNER_ID`: the owner's Discord user ID.
+
+After deploying, open `https://<worker-host>/register/<LAUNCH_KEY>` once to register the `/start` and `/end` application commands. In Discord Developer Portal → General Information, set **Interactions Endpoint URL** to `https://<worker-host>/discord`. Discord validates the endpoint with a signed PING request.
+
+Then:
+- `/start` checks for an existing run and dispatches the workflow only when none is active.
+- `/end` finds queued/running ORCA workflow runs and requests cancellation.
+- The Worker verifies Discord's Ed25519 signature and allows only `ORCA_DISCORD_OWNER_ID`.
+- The Worker does not host Ollama; the GitHub Actions runner still downloads and runs the local model for the temporary session.
+
+Keep the launch key and GitHub/Discord tokens in Worker secrets, never in source control or chat. The existing manual launch URL remains available at `/launch/<LAUNCH_KEY>`; the corresponding stop URL is `/stop/<LAUNCH_KEY>`.
