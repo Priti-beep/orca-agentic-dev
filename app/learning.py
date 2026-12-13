@@ -106,8 +106,8 @@ async def maybe_summarize_conversation(model: OllamaClient, conversation_id: str
     )
     if len(rows) < 20:
         return {"summarized": False, "new_messages": len(rows)}
-    transcript = "\\n".join(f"{row['role']}: {row['content'][:1200]}" for row in rows)
-    prompt = "Existing summary (may be empty):\\n" + state["summary"] + "\\n\\nNew conversation messages:\\n" + transcript
+    transcript = "\n".join(f"{row['role']}: {row['content'][:1200]}" for row in rows)
+    prompt = "Existing summary (may be empty):\n" + state["summary"] + "\n\nNew conversation messages:\n" + transcript
     summary = await model.generate([
         {"role": "system", "content": SUMMARY_PROMPT},
         {"role": "user", "content": prompt},
