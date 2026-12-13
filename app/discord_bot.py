@@ -5,9 +5,6 @@ import asyncio
 import logging
 import os
 from datetime import datetime, timezone
-from urllib.request import urlopen
-from urllib.error import URLError, HTTPError
-from urllib.parse import urlsplit
 
 import discord
 from discord import app_commands
@@ -222,46 +219,6 @@ async def on_message(message: discord.Message):
     except Exception:
         logger.exception('Failed to process ordinary Discord message')
         await message.reply('I hit a local error. Check the ORCA terminal logs.', mention_author=False)
-
-def call_control_endpoint(url: str) -> str:
-    if not url:
-        raise RuntimeError("ORCA_LAUNCH_URL is not configured.")
-    with urlopen(url, timeout=20) as response:
-        return response.read().decode("utf-8", errors="replace")
-
-
-@bot.tree.command(name="start", description="Bring ORCA online by starting its GitHub Actions session.")
-async def start_command(interaction: discord.Interaction):
-    if not owner_only(interaction):
-        await interaction.response.send_message("This private ORCA instance is restricted to its owner.", ephemeral=True)
-        return
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    try:
-        result = await asyncio.to_thread(call_control_endpoint, ORCA_LAUNCH_URL)
-        await interaction.followup.send("🐋 ORCA launch requested. Ollama and Nandu are starting; give them a few minutes.\n" + result[:1200], ephemeral=True)
-    except (URLError, HTTPError, RuntimeError, Exception) as exc:
-        logger.exception("Could not start ORCA workflow")
-        await interaction.followup.send(f"I couldn't trigger the ORCA workflow: {exc}", ephemeral=True)
-
-
-@bot.tree.command(name="end", description="Take ORCA offline by stopping its GitHub Actions session.")
-async def end_command(interaction: discord.Interaction):
-    if not owner_only(interaction):
-        await interaction.response.send_message("This private ORCA instance is restricted to its owner.", ephemeral=True)
-        return
-    await interaction.response.defer(ephemeral=True, thinking=True)
-    try:
-        parsed = urlsplit(ORCA_LAUNCH_URL)
-        launch_key = parsed.path.rsplit("/", 1)[-1]
-        if not parsed.scheme or not parsed.netloc or not launch_key:
-            raise RuntimeError("ORCA_LAUNCH_URL must be the full /launch/<key> URL.")
-        stop_url = f"{parsed.scheme}://{parsed.netloc}/stop/{launch_key}"
-        result = await asyncio.to_thread(call_control_endpoint, stop_url)
-        await interaction.followup.send("🐋 ORCA shutdown requested. Nandu will go offline shortly.\n" + result[:1200], ephemeral=True)
-    except Exception as exc:
-        logger.exception("Could not stop ORCA workflow")
-        await interaction.followup.send(f"I couldn't stop the ORCA workflow: {exc}", ephemeral=True)
-
 
 @bot.tree.command(name="panel", description="Create or refresh the pinned ORCA companion panel in this channel.")
 async def panel_command(interaction: discord.Interaction):
