@@ -114,5 +114,26 @@ class KnowledgeBaseTests(unittest.TestCase):
         self.assertIsNotNone(memory.get_knowledge_by_content(new, active_only=True))
 
 
+    def test_local_embedding_search_ranks_similar_fact(self):
+        self.assertTrue(memory.upsert_knowledge("I build backend data engineering pipelines", category="project"))
+        self.assertTrue(memory.upsert_knowledge("I enjoy cinematic photography", category="preference"))
+        items = memory.get_knowledge(10)
+        by_text = {item["content"]: item["id"] for item in items}
+        memory.save_knowledge_embedding(by_text["I build backend data engineering pipelines"], "test-embed", [1.0, 0.0, 0.0])
+        memory.save_knowledge_embedding(by_text["I enjoy cinematic photography"], "test-embed", [0.0, 1.0, 0.0])
+        result = memory.search_knowledge_by_embedding([0.9, 0.1, 0.0], 2, "test-embed")
+        self.assertEqual(result[0]["content"], "I build backend data engineering pipelines")
+
+    def test_embedding_is_invalidated_when_fact_is_updated_or_deactivated(self):
+        memory.upsert_knowledge("ORCA uses one model", category="project")
+        item = memory.get_knowledge_by_content("ORCA uses one model")
+        memory.save_knowledge_embedding(item["id"], "test-embed", [1.0, 0.0])
+        memory.upsert_knowledge("ORCA uses one model", category="project", evidence="Updated evidence")
+        self.assertEqual(memory.get_unembedded_knowledge(10)[0]["id"], item["id"])
+        memory.save_knowledge_embedding(item["id"], "test-embed", [1.0, 0.0])
+        self.assertTrue(memory.deactivate_knowledge(item["id"]))
+        self.assertFalse(any(row["id"] == item["id"] for row in memory.search_knowledge_by_embedding([1.0, 0.0])))
+
+
 if __name__ == "__main__":
     unittest.main()
