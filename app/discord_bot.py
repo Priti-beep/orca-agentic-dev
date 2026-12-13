@@ -26,6 +26,8 @@ logger = logging.getLogger("orca.discord")
 TOKEN = os.getenv("DISCORD_BOT_TOKEN", "").strip()
 OWNER_ID = int(os.getenv("ORCA_DISCORD_OWNER_ID", "0") or "0")
 GUILD_ID = int(os.getenv("ORCA_DISCORD_GUILD_ID", "0") or "0")
+CHANNEL_ID = int(os.getenv("ORCA_DISCORD_CHANNEL_ID", "0") or "0")
+CHANNEL_NAME = os.getenv("ORCA_DISCORD_CHANNEL_NAME", "partner").strip().lower()
 REFLECTION_HOURS = max(1, int(os.getenv("ORCA_REFLECTION_INTERVAL_HOURS", "24")))
 ORCA_LAUNCH_URL = os.getenv("ORCA_LAUNCH_URL", "").strip()
 
@@ -70,6 +72,42 @@ class OrcaDiscordBot(commands.Bot):
 
     async def on_ready(self):
         logger.info("ORCA connected to Discord as %s (ID: %s)", self.user, self.user.id)
+        # Create/reuse and pin the companion panel as soon as the gateway is online.
+        channel = self.get_channel(CHANNEL_ID) if CHANNEL_ID else None
+        if channel is None:
+            matches = [
+                candidate
+                for guild in self.guilds
+                for candidate in guild.text_channels
+                if candidate.name.lower() == CHANNEL_NAME
+            ]
+            if len(matches) == 1:
+                channel = matches[0]
+            elif len(matches) > 1:
+                logger.warning(
+                    "Found multiple #%s channels; set ORCA_DISCORD_CHANNEL_ID to choose one.",
+                    CHANNEL_NAME,
+                )
+            else:
+                logger.warning(
+                    "Could not find #%s; set ORCA_DISCORD_CHANNEL_ID or ORCA_DISCORD_CHANNEL_NAME.",
+                    CHANNEL_NAME,
+                )
+        if channel is not None:
+            try:
+                panel = await update_companion_panel(channel, "", "")
+                launch_view = build_launch_view()
+                if launch_view:
+                    await panel.edit(view=launch_view)
+                logger.info("ORCA companion panel is ready in #%s.", channel.name)
+            except discord.Forbidden:
+                logger.warning(
+                    "Cannot create/pin the ORCA panel in #%s. Grant View Channel, Send Messages, "
+                    "Embed Links, Read Message History, and Manage Messages permissions.",
+                    getattr(channel, "name", "configured channel"),
+                )
+            except Exception:
+                logger.exception("Could not initialize the ORCA companion panel on startup")
 
 
 bot = OrcaDiscordBot()
