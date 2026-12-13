@@ -123,7 +123,7 @@ async def import_channel_history(channel, owner_id, bot_id):
     # Discord history iteration is async and must stay on the bot event loop.
     # Database writes are synchronous, so collect records first and batch them
     # in a worker thread to keep Discord heartbeats and message handling responsive.
-    async for message in channel.history(limit=limit, oldest_first=True):
+    async for message in channel.history(limit=limit, oldest_first=False):
         scanned += 1
         if message.webhook_id is not None:
             continue
