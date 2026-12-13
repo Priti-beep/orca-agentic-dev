@@ -81,7 +81,7 @@ async function stopOrca(env) {
     const runs = await activeRuns(env);
     if (!runs.length) return { title: "ORCA is already offline.", message: "No queued or running ORCA workflow was found." };
     const outcomes = await Promise.all(runs.map(async run => {
-      const response = await fetch(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/runs/${run.id}/cancel`, {
+      const response = await fetch(`https://api.github.com/repos/${repository(env)}/actions/runs/${run.id}/cancel`, {
         method: "POST", headers: ghHeaders(env),
       });
       return { id: run.id, ok: response.status === 202 || response.status === 409, status: response.status };
