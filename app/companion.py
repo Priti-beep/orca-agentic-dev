@@ -4,7 +4,7 @@ import logging
 import os
 
 from app.local_llm import OllamaClient
-from app import memory
+from app import memory, postgres_memory
 from app.learning import learn_exchange, maybe_summarize_conversation
 
 logger = logging.getLogger("orca.companion")
@@ -64,8 +64,12 @@ class Companion:
             logger.exception("Background knowledge extraction failed")
 
     async def reply(self, conversation_id: str, message: str) -> dict:
+        try:
+            history_task = asyncio.to_thread(postgres_memory.recent_messages, conversation_id, 24)
+        except Exception:
+            history_task = asyncio.to_thread(memory.recent_messages, conversation_id, 24)
         history, lexical, semantic, summaries = await asyncio.gather(
-            asyncio.to_thread(memory.recent_messages, conversation_id, 24),
+            history_task,
             asyncio.to_thread(memory.search_knowledge, message, 12),
             self._semantic_knowledge(message),
             asyncio.to_thread(memory.get_summaries, conversation_id),
