@@ -60,13 +60,19 @@ class OrcaDiscordBot(commands.Bot):
         else:
             logger.warning('DATABASE_URL is absent; Discord transcript persistence is disabled.')
         if GUILD_ID:
+            # Keep companion commands guild-scoped. Never bulk-overwrite global commands:
+            # the Cloudflare control plane owns the global /start and /end commands.
             guild = discord.Object(id=GUILD_ID)
             self.tree.copy_global_to(guild=guild)
             await self.tree.sync(guild=guild)
-            logger.info("Synced ORCA slash commands to test guild %s", GUILD_ID)
+            logger.info("Synced ORCA companion commands to guild %s; global controls were left untouched.", GUILD_ID)
         else:
-            await self.tree.sync()
-            logger.info("Synced global ORCA slash commands; Discord propagation may take time.")
+            # A global tree.sync() is a bulk PUT and would delete commands registered
+            # separately by Cloudflare (notably /start and /end). Skip it deliberately.
+            logger.warning(
+                "ORCA_DISCORD_GUILD_ID is not set; skipping slash-command sync to protect "
+                "Cloudflare-managed global /start and /end commands."
+            )
         daily_reflection.start()
         proactive_checkins.start()
 
@@ -192,15 +198,20 @@ async def on_message(message: discord.Message):
             for chunk in chunks:
                 sent = await message.reply(chunk, mention_author=False)
                 if os.getenv('DATABASE_URL', '').strip():
-                    await asyncio.to_thread(
-                        postgres_memory.save_discord_message,
-                        message_id=sent.id,
-                        conversation_id=conversation_id,
-                        channel_id=message.channel.id,
-                        guild_id=getattr(message.guild, 'id', None),
-                        role='assistant', author_id=self.user.id,
-                        content=chunk, created_at=sent.created_at,
-                    )
+                    try:
+                        await asyncio.to_thread(
+                            postgres_memory.save_discord_message,
+                            message_id=sent.id,
+                            conversation_id=conversation_id,
+                            channel_id=message.channel.id,
+                            guild_id=getattr(message.guild, 'id', None),
+                            role='assistant', author_id=self.user.id,
+                            content=chunk, created_at=sent.created_at,
+                        )
+                    except Exception:
+                        # The reply is already delivered. A transcript-write failure
+                        # must not trigger a second, misleading "local error" reply.
+                        logger.exception("Assistant reply was sent, but transcript persistence failed")
     except LocalModelError as exc:
         logger.warning('Local model unavailable: %s', exc)
         await message.reply('My local brain is unavailable. Check that Ollama is running.', mention_author=False)
