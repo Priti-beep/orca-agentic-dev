@@ -10,7 +10,7 @@ from app.local_llm import OllamaClient
 logger = logging.getLogger("orca.learning")
 
 REFLECTION_PROMPT = """You are ORCA's private knowledge curator. Extract only durable information explicitly stated by the user.
-Return ONLY JSON: {"memories":[{"content":"concise durable fact","category":"preference|routine|project|goal|communication|general","subject":"short entity or topic","confidence":0.0,"evidence":"exact quote from the USER","supersedes":"exact older fact only when the user explicitly corrects it"}],"relations":[{"source_content":"exact saved or newly extracted fact","relation":"works_on|part_of|uses|prefers|depends_on|goal_of|related_to","target_content":"exact saved or newly extracted fact"}]}.
+Return ONLY JSON: {"memories":[{"content":"concise durable fact","category":"preference|routine|project|goal|communication|general","subject":"short entity or topic","confidence":0.0,"evidence":"exact quote from the USER","supersedes":"exact older fact only when the user explicitly corrects it"}],"relations":[{"source_content":"exact saved or newly extracted fact","relation":"works_on|part_of|uses|prefers|depends_on|goal_of|related_to","target_content":"exact saved or newly extracted fact","evidence":"exact quote from the USER"}]}.
 Keep useful facts connected to projects, preferences, routines, goals and communication style. When the user explicitly corrects an earlier durable fact, set supersedes to the exact earlier fact text. Do not guess which fact is outdated. Add relations only when the connection is explicit in user text or directly supported by the facts; never invent links.
 Never infer facts from assistant text. Never save guesses, temporary moods, one-off questions, third-party personal details, credentials, precise location, health/medical, sexual, political, religious, or financial-account information. Avoid sensitive personal data even if it appears repeatedly.
 Evidence must be an exact substring from a user message. Confidence must be 0.0-1.0. Save only high-confidence (>=0.85), durable information. If nothing qualifies, return {"memories": []}.
@@ -28,7 +28,6 @@ def _parse_json(text: str) -> dict:
 
 def _store_candidates(parsed: dict, user_text: str, source: str, conversation_id: str = "") -> int:
     saved = 0
-    accepted_contents = []
     for item in parsed.get("memories", [])[:12]:
         if not isinstance(item, dict):
             continue
@@ -48,7 +47,6 @@ def _store_candidates(parsed: dict, user_text: str, source: str, conversation_id
                 source=source, evidence=evidence, conversation_id=conversation_id,
             )
             saved += int(created)
-            accepted_contents.append(content)
             older = str(item.get("supersedes", "")).strip()
             if older and older.lower() != content.lower():
                 # Only exact existing facts can be superseded; fuzzy matches are unsafe.
@@ -62,7 +60,8 @@ def _store_candidates(parsed: dict, user_text: str, source: str, conversation_id
         source = str(edge.get("source_content", "")).strip()
         target = str(edge.get("target_content", "")).strip()
         relation = str(edge.get("relation", "")).strip().lower()
-        if source and target:
+        evidence = str(edge.get("evidence", "")).strip()
+        if source and target and evidence and evidence in user_text:
             memory.add_knowledge_relation(source, relation, target)
     return saved
 
