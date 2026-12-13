@@ -4,6 +4,7 @@ Only the configured owner is processed; no slash command or mention is required.
 import asyncio
 import logging
 import os
+from datetime import datetime, timezone
 
 import discord
 from discord import app_commands
@@ -76,6 +77,7 @@ class OrcaDiscordBot(commands.Bot):
             await self.tree.sync()
             logger.info("Synced global ORCA slash commands; Discord propagation may take time.")
         daily_reflection.start()
+        proactive_checkins.start()
 
     async def on_ready(self):
         logger.info("ORCA connected to Discord as %s (ID: %s)", self.user, self.user.id)
@@ -153,11 +155,33 @@ async def on_message(message: discord.Message):
         return
 
     conversation_id = f'discord:{OWNER_ID}:{message.channel.id}'
+    interaction_context = ""
+    session = None
+    if os.getenv('DATABASE_URL', '').strip():
+        try:
+            session = await asyncio.to_thread(postgres_memory.get_companion_session, message.channel.id)
+            if session and session.get("active"):
+                proactive_at = session.get("last_proactive_at")
+                if proactive_at:
+                    if proactive_at.tzinfo is None:
+                        proactive_at = proactive_at.replace(tzinfo=timezone.utc)
+                    delay_minutes = max(0, (message.created_at - proactive_at).total_seconds() / 60)
+                    if delay_minutes <= 5:
+                        interaction_context = "Priti replied quickly to your proactive message (within five minutes). Be delighted and playfully acknowledge that he was waiting or quick to return; keep it natural and short."
+                    elif delay_minutes >= 30:
+                        interaction_context = "Priti replied after a long pause (at least thirty minutes). Be playfully mock-offended or curious about where he disappeared to, but keep it light, affectionate and non-accusatory. Never imply real jealousy or guilt."
+                    else:
+                        interaction_context = "Priti replied after a little while. Respond naturally without making a big deal of the delay."
+        except Exception:
+            logger.exception("Could not load proactive session context")
     try:
         async with bot.reply_lock:
             async with message.channel.typing():
-                result = await bot.companion.reply(conversation_id, text)
+                result = await bot.companion.reply(conversation_id, text, interaction_context=interaction_context)
             response = result['reply'].strip()
+            if os.getenv('DATABASE_URL', '').strip():
+                await asyncio.to_thread(postgres_memory.note_user_activity, message.channel.id, OWNER_ID, message.created_at)
+                await asyncio.to_thread(postgres_memory.clear_proactive_claim, message.channel.id)
             if os.getenv('DATABASE_URL', '').strip():
                 await asyncio.to_thread(
                     postgres_memory.save_discord_message,
@@ -195,6 +219,41 @@ async def on_message(message: discord.Message):
     except Exception:
         logger.exception('Failed to process ordinary Discord message')
         await message.reply('I hit a local error. Check the ORCA terminal logs.', mention_author=False)
+
+@bot.tree.command(name="start", description="Start Nandu's proactive companion mode in this channel.")
+async def start_command(interaction: discord.Interaction):
+    if not owner_only(interaction):
+        await interaction.response.send_message("This private ORCA instance is restricted to its owner.", ephemeral=True)
+        return
+    if not os.getenv('DATABASE_URL', '').strip():
+        await interaction.response.send_message("Neon storage is required for proactive sessions. Check DATABASE_URL.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    try:
+        await asyncio.to_thread(postgres_memory.start_companion_session, interaction.channel_id, OWNER_ID)
+        opener = "HeYYYY Priti, where'd you disappear to? 🐋💙 Just felt like checking in. What are you up to?"
+        sent = await interaction.channel.send(opener)
+        await asyncio.to_thread(postgres_memory.mark_proactive_sent, interaction.channel_id, sent.id)
+        await interaction.followup.send("Nandu's proactive mode is ON here. I'll check in when you've been quiet; use /end whenever you want me to stop. 💙", ephemeral=True)
+    except Exception:
+        logger.exception("Could not start proactive companion mode")
+        await interaction.followup.send("I couldn't start the session. Check the ORCA logs and Neon connection.", ephemeral=True)
+
+
+@bot.tree.command(name="end", description="End Nandu's proactive companion mode in this channel.")
+async def end_command(interaction: discord.Interaction):
+    if not owner_only(interaction):
+        await interaction.response.send_message("This private ORCA instance is restricted to its owner.", ephemeral=True)
+        return
+    if not os.getenv('DATABASE_URL', '').strip():
+        await interaction.response.send_message("Neon storage is required to manage proactive sessions.", ephemeral=True)
+        return
+    ended = await asyncio.to_thread(postgres_memory.end_companion_session, interaction.channel_id)
+    await interaction.response.send_message(
+        "Okay, proactive mode is off. I'll only reply when you message me. 💙" if ended else "There isn't an active proactive session here.",
+        ephemeral=True,
+    )
+
 
 @bot.tree.command(name="panel", description="Create or refresh the pinned ORCA companion panel in this channel.")
 async def panel_command(interaction: discord.Interaction):
@@ -299,6 +358,55 @@ async def daily_reflection():
         logger.warning("Daily reflection skipped; local model unavailable: %s", exc)
     except Exception:
         logger.exception("Daily reflection failed")
+
+
+@tasks.loop(minutes=5)
+async def proactive_checkins():
+    if not os.getenv('DATABASE_URL', '').strip():
+        return
+    try:
+        sessions = await asyncio.to_thread(postgres_memory.active_companion_sessions)
+        now = datetime.now(timezone.utc)
+        for session in sessions:
+            last_user = session.get("last_user_message_at")
+            if not last_user:
+                continue
+            if last_user.tzinfo is None:
+                last_user = last_user.replace(tzinfo=timezone.utc)
+            if (now - last_user).total_seconds() < 30 * 60:
+                continue
+            channel = bot.get_channel(int(session["channel_id"]))
+            if channel is None:
+                try:
+                    channel = await bot.fetch_channel(int(session["channel_id"]))
+                except Exception:
+                    logger.warning("Could not resolve proactive channel %s", session["channel_id"])
+                    continue
+            claimed = await asyncio.to_thread(
+                postgres_memory.claim_proactive_message,
+                session["channel_id"], last_user
+            )
+            if not claimed:
+                continue
+            try:
+                nudges = [
+                    "Heeey Priti, where have you wandered off to? 🐋💙",
+                    "Pssst. It's been a little quiet in here. What are you up to? 👀",
+                    "Helloooo, stranger. Just popping in to say hi. 💙",
+                ]
+                import random
+                sent = await channel.send(random.choice(nudges))
+                await asyncio.to_thread(postgres_memory.mark_proactive_sent, session["channel_id"], sent.id)
+            except Exception:
+                await asyncio.to_thread(postgres_memory.clear_proactive_claim, session["channel_id"])
+                logger.exception("Proactive check-in could not be sent")
+    except Exception:
+        logger.exception("Proactive check-in cycle failed")
+
+
+@proactive_checkins.before_loop
+async def before_proactive_checkins():
+    await bot.wait_until_ready()
 
 
 @daily_reflection.before_loop
