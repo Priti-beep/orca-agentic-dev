@@ -61,6 +61,13 @@ def initialize():
             through_message_id INTEGER NOT NULL DEFAULT 0,
             updated_at TEXT NOT NULL
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS knowledge_embeddings (
+            knowledge_id INTEGER PRIMARY KEY,
+            model TEXT NOT NULL,
+            vector_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(knowledge_id) REFERENCES knowledge_items(id)
+        )""")
         db.execute("""CREATE TABLE IF NOT EXISTS knowledge_relations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             source_id INTEGER NOT NULL,
@@ -348,3 +355,69 @@ def get_related_knowledge(item_ids: list[int], limit: int = 12) -> list[dict]:
     with _connect() as db:
         rows = db.execute(sql, (*ids, *ids, limit)).fetchall()
     return [dict(row) for row in rows]
+
+
+def get_unembedded_knowledge(limit: int = 30) -> list[dict]:
+    with _connect() as db:
+        rows = db.execute(
+            """SELECT k.id, k.content FROM knowledge_items k
+               LEFT JOIN knowledge_embeddings e ON e.knowledge_id=k.id
+               WHERE k.active=1 AND e.knowledge_id IS NULL
+               ORDER BY k.updated_at DESC LIMIT ?""", (limit,)
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_knowledge_embedding(knowledge_id: int, model: str, vector: list[float]):
+    import json
+    if not vector or len(vector) > 10000:
+        return
+    with _connect() as db:
+        db.execute(
+            """INSERT INTO knowledge_embeddings(knowledge_id, model, vector_json, updated_at)
+               VALUES (?, ?, ?, ?) ON CONFLICT(knowledge_id) DO UPDATE SET
+               model=excluded.model, vector_json=excluded.vector_json, updated_at=excluded.updated_at""",
+            (knowledge_id, model, json.dumps(vector), _now()),
+        )
+        db.commit()
+
+
+def search_knowledge_by_embedding(vector: list[float], limit: int = 8, model: str | None = None) -> list[dict]:
+    """Cosine-similarity retrieval over locally generated vectors; no external service."""
+    import json
+    import math
+    if not vector:
+        return []
+    norm = math.sqrt(sum(float(value) ** 2 for value in vector))
+    if not norm:
+        return []
+    with _connect() as db:
+        if model:
+            rows = db.execute(
+                """SELECT k.*, e.vector_json FROM knowledge_embeddings e
+                   JOIN knowledge_items k ON k.id=e.knowledge_id
+                   WHERE k.active=1 AND e.model=?""", (model,)
+            ).fetchall()
+        else:
+            rows = db.execute(
+                """SELECT k.*, e.vector_json FROM knowledge_embeddings e
+                   JOIN knowledge_items k ON k.id=e.knowledge_id WHERE k.active=1"""
+            ).fetchall()
+    scored = []
+    for row in rows:
+        try:
+            candidate = json.loads(row["vector_json"])
+            if len(candidate) != len(vector):
+                continue
+            candidate_norm = math.sqrt(sum(float(value) ** 2 for value in candidate))
+            if not candidate_norm:
+                continue
+            similarity = sum(float(a) * float(b) for a, b in zip(vector, candidate)) / (norm * candidate_norm)
+            item = dict(row)
+            item.pop("vector_json", None)
+            item["similarity"] = similarity
+            scored.append(item)
+        except (ValueError, TypeError, json.JSONDecodeError):
+            continue
+    scored.sort(key=lambda item: item["similarity"], reverse=True)
+    return scored[:limit]
