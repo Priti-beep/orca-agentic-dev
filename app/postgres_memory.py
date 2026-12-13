@@ -58,6 +58,23 @@ def recent_messages(conversation_id, limit=24):
     return list(reversed(rows))
 
 
+def search_messages(conversation_id, query, limit=12):
+    """Find older relevant turns across the imported Discord transcript."""
+    import re
+    terms = list(dict.fromkeys(re.findall(r"[\\w-]{3,}", (query or "").lower())))[:8]
+    if not terms:
+        return []
+    clauses = " OR ".join("LOWER(content) LIKE %s" for _ in terms)
+    params = [conversation_id] + [f"%{term}%" for term in terms] + [int(limit)]
+    with _connect() as db:
+        rows = db.execute(f"""
+            SELECT role, content, created_at FROM orca_discord_messages
+            WHERE conversation_id=%s AND ({clauses})
+            ORDER BY created_at DESC LIMIT %s
+        """, params).fetchall()
+    return list(reversed(rows))
+
+
 async def import_channel_history(channel, owner_id, bot_id):
     """Import only the configured owner's messages and this ORCA bot's replies."""
     conversation_id = f"discord:{int(owner_id)}:{int(channel.id)}"
