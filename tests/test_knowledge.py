@@ -51,5 +51,33 @@ class KnowledgeBaseTests(unittest.TestCase):
         self.assertEqual(memory.search_knowledge("temporary test"), [])
 
 
+    def test_explicit_relations_are_retrievable(self):
+        memory.upsert_knowledge("ORCA is the personal companion project", category="project")
+        memory.upsert_knowledge("ORCA uses a SQLite knowledge base", category="project")
+        self.assertTrue(memory.add_knowledge_relation(
+            "ORCA is the personal companion project",
+            "uses",
+            "ORCA uses a SQLite knowledge base",
+        ))
+        first = memory.get_knowledge_by_content("ORCA is the personal companion project")
+        edges = memory.get_related_knowledge([first["id"]])
+        self.assertEqual(len(edges), 1)
+        self.assertEqual(edges[0]["relation"], "uses")
+
+    def test_explicit_correction_supersedes_old_fact(self):
+        memory.upsert_knowledge("ORCA uses hosted inference", category="project")
+        memory.upsert_knowledge("ORCA uses local Ollama inference", category="project")
+        self.assertTrue(memory.supersede_knowledge(
+            "ORCA uses hosted inference", "ORCA uses local Ollama inference"
+        ))
+        self.assertIsNone(memory.get_knowledge_by_content(
+            "ORCA uses hosted inference", active_only=True
+        ))
+        self.assertIsNotNone(memory.get_knowledge_by_content(
+            "ORCA uses local Ollama inference", active_only=True
+        ))
+        self.assertEqual(memory.search_knowledge("hosted inference"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
