@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: orca-discord-session
+  cancel-in-progress: true
+
 jobs:
   orca:
     name: Run ORCA with local Ollama
@@ -13,8 +17,10 @@ jobs:
     timeout-minutes: 350
 
     steps:
-      - name: Check out ORCA
+      - name: Check out ORCA companion branch
         uses: actions/checkout@v4
+        with:
+          ref: feature/discord-pinned-companion
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -49,6 +55,16 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           ORCA_DISCORD_OWNER_ID: ${{ secrets.ORCA_DISCORD_OWNER_ID }}
           ORCA_DISCORD_GUILD_ID: ${{ secrets.ORCA_DISCORD_GUILD_ID }}
+          ORCA_DISCORD_CHANNEL_NAME: partner
+          ORCA_LAUNCH_URL: ${{ secrets.ORCA_LAUNCH_URL }}
+          ORCA_AVATAR_IDLE_URL: ${{ secrets.ORCA_AVATAR_IDLE_URL }}
+          ORCA_AVATAR_HAPPY_URL: ${{ secrets.ORCA_AVATAR_HAPPY_URL }}
+          ORCA_AVATAR_EXCITED_URL: ${{ secrets.ORCA_AVATAR_EXCITED_URL }}
+          ORCA_AVATAR_CURIOUS_URL: ${{ secrets.ORCA_AVATAR_CURIOUS_URL }}
+          ORCA_AVATAR_CONCERNED_URL: ${{ secrets.ORCA_AVATAR_CONCERNED_URL }}
+          ORCA_AVATAR_FRUSTRATED_URL: ${{ secrets.ORCA_AVATAR_FRUSTRATED_URL }}
+          ORCA_AVATAR_AFFECTIONATE_URL: ${{ secrets.ORCA_AVATAR_AFFECTIONATE_URL }}
+          ORCA_AVATAR_THOUGHTFUL_URL: ${{ secrets.ORCA_AVATAR_THOUGHTFUL_URL }}
           OLLAMA_BASE_URL: http://127.0.0.1:11434
           ORCA_MODEL: qwen2.5:3b
           ORCA_DATA_DIR: data
