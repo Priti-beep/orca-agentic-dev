@@ -1,6 +1,7 @@
 """ORCA companion orchestration: local model + persistent contextual knowledge."""
 import asyncio
 import logging
+import os
 
 from app.local_llm import OllamaClient
 from app import memory
@@ -28,7 +29,7 @@ class Companion:
         self._learning_tasks: set[asyncio.Task] = set()
 
     async def _index_knowledge_in_background(self):
-        embedding_model = __import__("os").getenv("ORCA_EMBED_MODEL", "nomic-embed-text")
+        embedding_model = os.getenv("ORCA_EMBED_MODEL", "nomic-embed-text")
         pending = await asyncio.to_thread(memory.get_unembedded_knowledge, 10)
         for item in pending:
             try:
