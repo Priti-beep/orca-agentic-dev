@@ -52,6 +52,7 @@ jobs:
           ORCA_DISCORD_OWNER_ID: ${{ secrets.ORCA_DISCORD_OWNER_ID }}
           ORCA_DISCORD_GUILD_ID: ${{ secrets.ORCA_DISCORD_GUILD_ID }}
           ORCA_LAUNCH_URL: ${{ secrets.ORCA_LAUNCH_URL }}
+          ORCA_AVATAR_IDLE_URL: ${{ secrets.ORCA_AVATAR_IDLE_URL }}
           OLLAMA_BASE_URL: http://127.0.0.1:11434
           ORCA_MODEL: qwen2.5:3b
           ORCA_DATA_DIR: data
