@@ -64,3 +64,29 @@ class OllamaClient:
                 "model_installed": False,
                 "error": type(exc).__name__,
             }
+
+
+    async def embed(self, text: str) -> list[float]:
+        """Create a local vector with Ollama's embedding endpoint."""
+        embedding_model = os.getenv("ORCA_EMBED_MODEL", "nomic-embed-text")
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.post(
+                    f"{self.base_url}/api/embed",
+                    json={"model": embedding_model, "input": text[:4000]},
+                )
+                response.raise_for_status()
+                data = response.json()
+            vectors = data.get("embeddings") or []
+            if not vectors or not isinstance(vectors[0], list):
+                raise LocalModelError("Ollama returned no embedding vector.")
+            return [float(value) for value in vectors[0]]
+        except httpx.ConnectError as exc:
+            raise LocalModelError("Cannot reach Ollama for local embeddings.") from exc
+        except httpx.TimeoutException as exc:
+            raise LocalModelError("Local embedding request timed out.") from exc
+        except httpx.HTTPStatusError as exc:
+            detail = exc.response.text[:300]
+            raise LocalModelError(
+                f"Ollama embedding model '{embedding_model}' is unavailable: {detail}"
+            ) from exc
