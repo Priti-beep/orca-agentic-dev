@@ -89,3 +89,29 @@ async def reflect_new_conversations(model: OllamaClient) -> dict:
         "processed": len(rows), "saved": saved, "last_message_id": last_id,
         "message": "Knowledge consolidation completed with evidence checks.",
     }
+
+
+SUMMARY_PROMPT = """You maintain a concise rolling summary of one user's conversation.
+Preserve only durable project context, decisions, preferences, open tasks and important continuity.
+Do not include sensitive personal information, credentials, speculation or temporary emotional states.
+Do not invent facts. Keep the summary under 350 words. Return only the updated summary text.
+"""
+
+
+async def maybe_summarize_conversation(model: OllamaClient, conversation_id: str) -> dict:
+    """Refresh a rolling summary after at least 20 new messages in a conversation."""
+    state = await asyncio.to_thread(memory.get_summary_state, conversation_id)
+    rows = await asyncio.to_thread(
+        memory.conversation_messages_after, conversation_id, state["through_message_id"], 500
+    )
+    if len(rows) < 20:
+        return {"summarized": False, "new_messages": len(rows)}
+    transcript = "\\n".join(f"{row['role']}: {row['content'][:1200]}" for row in rows)
+    prompt = "Existing summary (may be empty):\\n" + state["summary"] + "\\n\\nNew conversation messages:\\n" + transcript
+    summary = await model.generate([
+        {"role": "system", "content": SUMMARY_PROMPT},
+        {"role": "user", "content": prompt},
+    ], temperature=0.1)
+    last_id = max(row["id"] for row in rows)
+    await asyncio.to_thread(memory.save_summary, conversation_id, summary, last_id)
+    return {"summarized": True, "through_message_id": last_id}
