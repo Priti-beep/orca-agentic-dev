@@ -146,7 +146,7 @@ class Companion:
         response = await self.model.generate(messages)
         # Local models sometimes ignore style instructions and produce a mini-monologue.
         # Keep Discord chat conversational: one paragraph, at most two sentences / 30 words.
-        response = " ".join(response.strip().split("\\n\\n", 1)[0].split())
+        response = " ".join(response.strip().split("\n\n", 1)[0].split())
         words = response.split()
         if len(words) > 30:
             shortened = " ".join(words[:30])
