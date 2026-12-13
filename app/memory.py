@@ -316,6 +316,8 @@ def supersede_knowledge(old_content: str, new_content: str) -> bool:
     with _connect() as db:
         db.execute("UPDATE knowledge_items SET active=0, updated_at=? WHERE id=?",
                    (_now(), old["id"]))
+        # Keep the legacy memory listing consistent with the active knowledge base.
+        db.execute("DELETE FROM memories WHERE lower(content)=lower(?)", (old_content.strip(),))
         db.execute(
             """INSERT OR IGNORE INTO knowledge_relations
                (source_id, relation, target_id, created_at) VALUES (?, 'supersedes', ?, ?)""",
