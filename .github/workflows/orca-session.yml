@@ -56,6 +56,7 @@ jobs:
           ORCA_DISCORD_OWNER_ID: ${{ secrets.ORCA_DISCORD_OWNER_ID }}
           ORCA_DISCORD_GUILD_ID: ${{ secrets.ORCA_DISCORD_GUILD_ID }}
           ORCA_DISCORD_CHANNEL_NAME: partner
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ORCA_LAUNCH_URL: ${{ secrets.ORCA_LAUNCH_URL }}
           ORCA_AVATAR_IDLE_URL: ${{ secrets.ORCA_AVATAR_IDLE_URL }}
           ORCA_AVATAR_HAPPY_URL: ${{ secrets.ORCA_AVATAR_HAPPY_URL }}
