@@ -44,6 +44,18 @@ class Companion:
             asyncio.to_thread(memory.get_summaries, conversation_id),
         )
         context_parts = []
+        if knowledge:
+            relations = await asyncio.to_thread(
+                memory.get_related_knowledge, [item["id"] for item in knowledge], 12
+            )
+            if relations:
+                context_parts.append(
+                    "Explicit links between saved facts (use only as supporting context):\\n" +
+                    "\\n".join(
+                        f"- {edge['source_content']} --{edge['relation']}--> {edge['target_content']}"
+                        for edge in relations
+                    )
+                )
         if summaries:
             context_parts.append("Conversation continuity summary:\n" + "\n".join(summaries))
         if knowledge:
