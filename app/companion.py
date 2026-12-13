@@ -4,7 +4,7 @@ import logging
 
 from app.local_llm import OllamaClient
 from app import memory
-from app.learning import learn_exchange
+from app.learning import learn_exchange, maybe_summarize_conversation
 
 logger = logging.getLogger("orca.companion")
 
@@ -31,6 +31,9 @@ class Companion:
         try:
             result = await learn_exchange(self.model, conversation_id, message)
             logger.info("Live knowledge update: %s", result)
+            summary = await maybe_summarize_conversation(self.model, conversation_id)
+            if summary.get("summarized"):
+                logger.info("Conversation summary refreshed: %s", summary)
         except Exception:
             logger.exception("Background knowledge extraction failed")
 
