@@ -54,7 +54,11 @@ function workflowUrl(env, suffix = "") {
 }
 async function activeRuns(env) {
   const response = await fetch(workflowUrl(env, "/runs?per_page=50"), { headers: ghHeaders(env) });
-  if (!response.ok) throw new Error(`GitHub status check failed: ${response.status}`);
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 500);
+    const required = response.headers.get("x-accepted-github-permissions") || "not provided";
+    throw new Error(`GitHub status check failed: HTTP ${response.status}. Required permissions: ${required}. GitHub response: ${detail}`);
+  }
   const data = await response.json();
   return (data.workflow_runs || []).filter(run => ["queued", "in_progress"].includes(run.status));
 }
