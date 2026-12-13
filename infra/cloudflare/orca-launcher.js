@@ -32,15 +32,15 @@ export default {
 };
 
 function authorized(value, env) {
-  return !!env.LAUNCH_KEY && constantTimeEqual(value, env.LAUNCH_KEY);
+  return !!env.ORCA_LAUNCH_KEY && constantTimeEqual(value, env.ORCA_LAUNCH_KEY);
 }
 function configError(env) {
-  return (!env.GITHUB_TOKEN || !env.GITHUB_REPOSITORY) ? "Missing GITHUB_TOKEN or GITHUB_REPOSITORY Worker secret." : "";
+  return (!env.ORCA_GITHUB_TOKEN || !env.GITHUB_REPOSITORY) ? "Missing ORCA_GITHUB_TOKEN or GITHUB_REPOSITORY Worker configuration." : "";
 }
 function ghHeaders(env) {
   return {
     Accept: "application/vnd.github+json",
-    Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+    Authorization: `Bearer ${env.ORCA_GITHUB_TOKEN}`,
     "X-GitHub-Api-Version": "2022-11-28",
     "Content-Type": "application/json",
   };
@@ -131,7 +131,7 @@ async function editOriginal(interaction, content) {
   });
 }
 async function registerCommands(env) {
-  if (!env.DISCORD_BOT_TOKEN) return new Response("Missing DISCORD_BOT_TOKEN Worker secret.", { status: 503 });
+  if (!env.DISCORD_BOT_TOKEN) return new Response("Missing DISCORD_BOT_TOKEN Worker configuration.", { status: 503 });
   try {
     const auth = await fetch("https://discord.com/api/v10/users/@me", {
       headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
