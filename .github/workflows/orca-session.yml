@@ -55,6 +55,7 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           ORCA_DISCORD_OWNER_ID: ${{ secrets.ORCA_DISCORD_OWNER_ID }}
           ORCA_DISCORD_GUILD_ID: ${{ secrets.ORCA_DISCORD_GUILD_ID }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ORCA_AVATAR_IDLE_URL: ${{ secrets.ORCA_AVATAR_IDLE_URL }}
           ORCA_AVATAR_HAPPY_URL: ${{ secrets.ORCA_AVATAR_HAPPY_URL }}
           ORCA_AVATAR_EXCITED_URL: ${{ secrets.ORCA_AVATAR_EXCITED_URL }}
