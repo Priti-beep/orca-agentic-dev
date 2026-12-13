@@ -150,6 +150,7 @@ def upsert_knowledge(content: str, *, category: str = "general", subject: str = 
         existing = db.execute("SELECT id FROM knowledge_items WHERE lower(content)=lower(?)", (cleaned,)).fetchone()
         if existing:
             item_id = existing["id"]
+            db.execute("DELETE FROM knowledge_embeddings WHERE knowledge_id=?", (item_id,))
             db.execute("""UPDATE knowledge_items SET category=?, subject=CASE WHEN ?='' THEN subject ELSE ? END,
                 confidence=MAX(confidence, ?), source=?, evidence=CASE WHEN ?='' THEN evidence ELSE ? END,
                 conversation_id=CASE WHEN ?='' THEN conversation_id ELSE ? END,
@@ -212,6 +213,7 @@ def get_knowledge(limit: int = 200, category: str | None = None) -> list[dict]:
 def deactivate_knowledge(item_id: int) -> bool:
     with _connect() as db:
         cursor = db.execute("UPDATE knowledge_items SET active=0, updated_at=? WHERE id=?", (_now(), item_id))
+        db.execute("DELETE FROM knowledge_embeddings WHERE knowledge_id=?", (item_id,))
         try:
             db.execute("DELETE FROM knowledge_fts WHERE rowid=?", (item_id,))
         except sqlite3.OperationalError:
