@@ -97,12 +97,17 @@ async def update_companion_panel(channel: discord.abc.Messageable, user_text: st
     embed = build_embed(emotion)
     if panel is None:
         panel = await channel.send(embed=embed)
-        try:
-            await panel.pin(reason="Keep ORCA's live companion avatar visible in this conversation.")
-        except discord.Forbidden:
-            logger.warning("Cannot pin ORCA panel: grant Manage Messages permission in this channel.")
-        except discord.HTTPException:
-            logger.exception("Discord could not pin the ORCA companion panel.")
     else:
         await panel.edit(embed=embed)
+
+    # Retry pinning both newly-created and previously-unpinned panels.
+    # A panel found in history is not necessarily pinned.
+    if not any(msg.id == panel.id for msg in pins):
+        try:
+            await panel.pin(reason="Keep ORCA's live companion avatar visible in this conversation.")
+            logger.info("Pin request completed for ORCA panel message %s", panel.id)
+        except discord.Forbidden:
+            logger.warning("Cannot pin ORCA panel: Discord denied the pin request; check Manage Messages permission.")
+        except discord.HTTPException:
+            logger.exception("Discord could not pin the ORCA companion panel.")
     return panel
