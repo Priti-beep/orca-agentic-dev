@@ -73,6 +73,13 @@ def initialize():
         )""")
         db.execute("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, id)")
         db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_active ON knowledge_items(active, updated_at)")
+        # Preserve memories created by earlier ORCA versions.
+        legacy = db.execute("SELECT content, source, created_at FROM memories").fetchall()
+        for item in legacy:
+            db.execute("""INSERT OR IGNORE INTO knowledge_items
+                (content, category, confidence, source, evidence, created_at, updated_at)
+                VALUES (?, 'general', 1.0, ?, ?, ?, ?)""",
+                (item["content"], item["source"], item["content"], item["created_at"], item["created_at"]))
         # FTS5 is optional; LIKE-based retrieval remains available on minimal SQLite builds.
         try:
             db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(content, category, subject)")
@@ -81,13 +88,6 @@ def initialize():
                            (row["id"], row["content"], row["category"], row["subject"]))
         except sqlite3.OperationalError:
             pass
-        # Preserve memories created by earlier ORCA versions.
-        legacy = db.execute("SELECT content, source, created_at FROM memories").fetchall()
-        for item in legacy:
-            db.execute("""INSERT OR IGNORE INTO knowledge_items
-                (content, category, confidence, source, evidence, created_at, updated_at)
-                VALUES (?, 'general', 1.0, ?, ?, ?, ?)""",
-                (item["content"], item["source"], item["content"], item["created_at"], item["created_at"]))
         db.commit()
 
 
