@@ -68,7 +68,8 @@ def build_embed(emotion: str, image_url: Optional[str] = None) -> discord.Embed:
     embed.set_footer(text=FOOTER_MARKER)
     url = image_url or _asset_url(emotion)
     if url:
-        # Keep the pinned companion compact beside its status text.\n        embed.set_thumbnail(url=url)
+        # Keep the pinned companion compact beside its status text.
+        embed.set_thumbnail(url=url)
     return embed
 
 
