@@ -112,3 +112,16 @@ The four specialist workers run independent analyses concurrently using `asyncio
 Voice, speech recognition, speech synthesis and other audio features are not part of the current scope.
 
 The existing hosted Render service is not the local runtime; run ORCA on your own computer for local inference.
+
+
+## Cloud inference (free testing mode)
+
+The API can run with either local Ollama or hosted OpenRouter inference. For a free hosted test deployment, configure:
+
+- `ORCA_PROVIDER=openrouter`
+- `ORCA_MODEL=openrouter/free`
+- `OPENROUTER_API_KEY` as a server-side secret (never put it in the browser or commit it).
+
+OpenRouter's free-model variants currently have a shared limit of 20 requests/minute and 50 requests/day for accounts that have not purchased credits. Availability and model routing can change. See [OpenRouter free models](https://openrouter.ai/collections/free-models) and [rate limits](https://openrouter.ai/docs/api-reference/limits).
+
+Render's free web services sleep after 15 minutes without inbound traffic and can take about a minute to wake. Their local filesystem is ephemeral, so the SQLite database in this prototype is not durable across restarts/sleep/redeploys. Use a separately managed PostgreSQL database before relying on long-term memory. See [Render free instance limits](https://render.com/docs/free).
