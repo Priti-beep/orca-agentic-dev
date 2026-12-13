@@ -6,6 +6,7 @@ from app.local_llm import LocalModelError
 
 
 class OpenRouterClient:
+    provider = "openrouter-free"
     def __init__(self):
         self.api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
         self.model = os.getenv("ORCA_MODEL", "openrouter/free")
