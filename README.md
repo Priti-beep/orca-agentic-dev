@@ -6,7 +6,7 @@ ORCA is being migrated from hosted AI APIs to a local-first architecture. The co
 
 - **Local inference:** Ollama (default model: `qwen2.5:3b`; configurable).
 - **Companion:** Nandu persona with conversation context.
-- **Memory:** SQLite knowledge base stored under `data/orca.sqlite3`, with structured facts, evidence, categories, FTS5 retrieval (LIKE fallback), explicit fact relationships, correction-aware supersession, and rolling conversation summaries.
+- **Memory:** SQLite knowledge base stored under `data/orca.sqlite3`, with structured facts, evidence, categories, FTS5 retrieval (LIKE fallback), explicit fact relationships, correction-aware supersession, rolling summaries, and optional local vector search via Ollama embeddings.
 - **Developer team:** Atlas (runtime), Echo (memory), Nova (orchestration), Astra (text experience/QA). Their independent planning reviews run concurrently against the same local model.
 - **API:** FastAPI.
 - **Scope:** Text-only. Voice, speech recognition and speech synthesis are explicitly out of scope.
@@ -18,8 +18,9 @@ ORCA is being migrated from hosted AI APIs to a local-first architecture. The co
 3. Pull a model:
    ```bash
    ollama pull qwen2.5:3b
+   ollama pull nomic-embed-text
    ```
-   If your machine has limited RAM, use `qwen2.5:1.5b` and set `ORCA_MODEL=qwen2.5:1.5b`.
+   If your machine has limited RAM, use `qwen2.5:1.5b` and set `ORCA_MODEL=qwen2.5:1.5b`. The embedding model is separate and configurable with `ORCA_EMBED_MODEL` (default: `nomic-embed-text`). If it is not installed, Nandu automatically falls back to keyword retrieval; chat remains usable.
 4. Create and activate a virtual environment:
    ```bash
    python -m venv .venv
@@ -50,6 +51,8 @@ Ollama must be running locally. If it is not, `/api/health` reports a degraded s
 - `GET /api/agents` — specialist developer-agent roster.
 - `POST /api/chat` — local companion chat; accepts `message` and optional `conversation_id`.
 - `GET /api/memories` / `POST /api/memories` — durable local memories.
+- `GET /api/knowledge` and `GET /api/knowledge/search?q=...` — inspect/search active knowledge.
+- `DELETE /api/knowledge/{id}` — deactivate a knowledge item.
 - `POST /api/developer-team/plan` — parallel specialist review of one task.
 - `POST /api/developer-team/execute` — run up to six text-focused task boards concurrently; specialist inference is bounded to protect laptop resources, and each board receives a coordinator synthesis.
 
@@ -71,6 +74,7 @@ The Discord adapter is a local process. It connects to Discord, but all language
 7. Start Ollama and make sure the configured model is installed:
    ```bash
    ollama pull qwen2.5:3b
+   ollama pull nomic-embed-text
    ollama serve
    ```
    If Ollama is already running as a background service, you do not need to start it a second time.
@@ -99,7 +103,7 @@ The four specialist workers run independent analyses concurrently using `asyncio
 ## Current priorities
 
 1. Reliable local text generation and graceful model errors.
-2. Persistent conversation history, evidence-grounded live knowledge extraction, hybrid retrieval, explicit knowledge links, and correction-aware temporal memory.
+2. Persistent conversation history, evidence-grounded live knowledge extraction, keyword + optional local vector retrieval, explicit knowledge links, and correction-aware temporal memory.
 3. Rolling conversation summaries and improved long-conversation continuity.
 4. Stable Nandu personality and natural text responses.
 5. Text-based proactive messages and routine awareness.
