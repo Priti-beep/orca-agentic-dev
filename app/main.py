@@ -9,10 +9,11 @@ from pydantic import BaseModel, Field
 
 from app import memory
 from app.local_llm import OllamaClient, LocalModelError
+from app.openrouter_llm import OpenRouterClient
 from app.companion import Companion
 from app.dev_agents import DeveloperTeam, DEVELOPER_AGENTS
 
-model = OllamaClient()
+model = OpenRouterClient() if os.getenv("ORCA_PROVIDER", "ollama").lower() == "openrouter" else OllamaClient()
 companion = Companion(model)
 developer_team = DeveloperTeam(model)
 
@@ -62,8 +63,8 @@ async def health():
     return {
         "status": "ok" if status["available"] else "degraded",
         "service": "ORCA Local Companion",
-        "mode": "local-only",
-        "external_ai_api": False,
+        "mode": os.getenv("ORCA_PROVIDER", "ollama").lower(),
+        "external_ai_api": os.getenv("ORCA_PROVIDER", "ollama").lower() == "openrouter",
         **status,
     }
 
@@ -71,7 +72,7 @@ async def health():
 @app.get("/api/agents")
 def agents():
     return {
-        "mode": "local-only",
+        "mode": os.getenv("ORCA_PROVIDER", "ollama").lower(),
         "agents": [
             {"id": key, "name": value["name"], "role": value["role"], "focus": value["focus"]}
             for key, value in DEVELOPER_AGENTS.items()
@@ -141,7 +142,7 @@ async def developer_execute(request: PlanBatchRequest):
 def root():
     return {
         "name": "ORCA",
-        "mode": "local-only",
-        "message": "Your local companion runtime is ready.",
+        "mode": os.getenv("ORCA_PROVIDER", "ollama").lower(),
+        "message": "Your ORCA companion runtime is ready.",
         "docs": "/docs",
     }
