@@ -6,7 +6,7 @@
  *   POST /discord                Discord interactions endpoint
  */
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     if (request.method === "POST" && url.pathname === "/discord") {
@@ -16,7 +16,7 @@ export default {
     if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
     if (url.pathname === "/") return new Response("ORCA control plane ready.", { status: 200 });
 
-    if (url.pathname.startsWith("/register/")) {
+    if (url.pathname.startsWith("/stop/")) {\n      if (!authorized(url.pathname.slice("/stop/".length), env)) return new Response("Not found", { status: 404 });\n      const result = await stopOrca(env);\n      return page(result.title, result.message, result.status || 200);\n    }\n\n    if (url.pathname.startsWith("/register/")) {
       if (!authorized(url.pathname.slice("/register/".length), env)) return new Response("Not found", { status: 404 });
       return registerCommands(env);
     }
@@ -96,7 +96,7 @@ async function stopOrca(env) {
   }
 }
 
-async function handleDiscordInteraction(request, env) {
+async function handleDiscordInteraction(request, env, ctx) {
   const signature = request.headers.get("X-Signature-Ed25519");
   const timestamp = request.headers.get("X-Signature-Timestamp");
   const raw = await request.text();
