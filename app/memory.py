@@ -266,3 +266,83 @@ def set_learning_cursor(message_id: int):
             ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
             (str(message_id), _now()))
         db.commit()
+
+
+def get_knowledge_by_content(content: str, *, active_only: bool = False) -> dict | None:
+    """Resolve an exact fact so relation writes never rely on fuzzy text matches."""
+    with _connect() as db:
+        sql = "SELECT * FROM knowledge_items WHERE lower(content)=lower(?)"
+        if active_only:
+            sql += " AND active=1"
+        row = db.execute(sql + " ORDER BY updated_at DESC LIMIT 1", (content.strip(),)).fetchone()
+    return dict(row) if row else None
+
+
+def add_knowledge_relation(source_content: str, relation: str, target_content: str) -> bool:
+    """Connect two known facts using a small, explicit relation vocabulary."""
+    allowed = {
+        "works_on", "part_of", "uses", "prefers", "depends_on",
+        "goal_of", "related_to", "supersedes",
+    }
+    relation = (relation or "").strip().lower()
+    if relation not in allowed:
+        return False
+    with _connect() as db:
+        source = db.execute(
+            "SELECT id FROM knowledge_items WHERE lower(content)=lower(?) AND active=1",
+            (source_content.strip(),),
+        ).fetchone()
+        target = db.execute(
+            "SELECT id FROM knowledge_items WHERE lower(content)=lower(?) AND active=1",
+            (target_content.strip(),),
+        ).fetchone()
+        if not source or not target or source["id"] == target["id"]:
+            return False
+        cursor = db.execute(
+            """INSERT OR IGNORE INTO knowledge_relations
+               (source_id, relation, target_id, created_at) VALUES (?, ?, ?, ?)""",
+            (source["id"], relation, target["id"], _now()),
+        )
+        db.commit()
+    return cursor.rowcount > 0
+
+
+def supersede_knowledge(old_content: str, new_content: str) -> bool:
+    """Mark an explicitly corrected fact inactive and retain an auditable edge."""
+    old = get_knowledge_by_content(old_content, active_only=True)
+    new = get_knowledge_by_content(new_content, active_only=True)
+    if not old or not new or old["id"] == new["id"]:
+        return False
+    with _connect() as db:
+        db.execute("UPDATE knowledge_items SET active=0, updated_at=? WHERE id=?",
+                   (_now(), old["id"]))
+        db.execute(
+            """INSERT OR IGNORE INTO knowledge_relations
+               (source_id, relation, target_id, created_at) VALUES (?, 'supersedes', ?, ?)""",
+            (new["id"], old["id"], _now()),
+        )
+        try:
+            db.execute("DELETE FROM knowledge_fts WHERE rowid=?", (old["id"],))
+        except sqlite3.OperationalError:
+            pass
+        db.commit()
+    return True
+
+
+def get_related_knowledge(item_ids: list[int], limit: int = 12) -> list[dict]:
+    """Return active neighboring facts for the supplied retrieved knowledge IDs."""
+    ids = list(dict.fromkeys(int(value) for value in item_ids if int(value) > 0))[:30]
+    if not ids:
+        return []
+    placeholders = ",".join("?" for _ in ids)
+    sql = f"""SELECT DISTINCT r.relation, a.content AS source_content,
+                     b.content AS target_content, a.id AS source_id, b.id AS target_id
+              FROM knowledge_relations r
+              JOIN knowledge_items a ON a.id=r.source_id
+              JOIN knowledge_items b ON b.id=r.target_id
+              WHERE (r.source_id IN ({placeholders}) OR r.target_id IN ({placeholders}))
+                AND a.active=1 AND b.active=1
+              ORDER BY r.created_at DESC LIMIT ?"""
+    with _connect() as db:
+        rows = db.execute(sql, (*ids, *ids, limit)).fetchall()
+    return [dict(row) for row in rows]
