@@ -62,3 +62,15 @@ Then:
 - The Worker does not host Ollama; the GitHub Actions runner still downloads and runs the local model for the temporary session.
 
 Keep the launch key and GitHub/Discord tokens in Worker secrets, never in source control or chat. The existing manual launch URL remains available at `/launch/<LAUNCH_KEY>`; the corresponding stop URL is `/stop/<LAUNCH_KEY>`.
+
+
+## Manual online/offline controls (GitHub Actions only)
+
+No Cloudflare Worker is required. The Discord bot cannot receive a slash command while it is offline, so start/stop are controlled from GitHub Actions:
+
+- **Start ORCA:** Actions → **ORCA temporary Discord session** → Run workflow → Run workflow.
+- **Stop ORCA:** Actions → **Stop ORCA Discord session** → Run workflow → Run workflow.
+
+Both workflows share the `orca-discord-session` concurrency group. Starting the stop workflow cancels the active long-running ORCA session. The bot no longer displays a Cloudflare launch button or exposes misleading Discord `/start` and `/end` commands.
+
+GitHub Actions hosted runners are temporary (the ORCA workflow currently has a 350-minute timeout). When the session ends, start it again from the Actions tab.
