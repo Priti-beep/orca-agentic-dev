@@ -24,6 +24,7 @@ EMOTIONS = {
     "affectionate": ("☺️", "Warm", "A softer, warmer moment."),
     "thoughtful": ("😌", "Thoughtful", "Thinking this through with you."),
     "calm": ("🙂", "Calm", "Here with you, ready for the conversation."),
+    "playful": ("😏", "Playful", "A little mischief is welcome."),
 }
 
 # These are deliberately lightweight cues, not a claim to know the user's
@@ -74,11 +75,11 @@ def build_embed(emotion: str, image_url: Optional[str] = None) -> discord.Embed:
 
 
 async def update_companion_panel(channel: discord.abc.Messageable, user_text: str,
-                                 assistant_text: str = "") -> discord.Message:
+                                 assistant_text: str = "", emotion_state: Optional[str] = None) -> discord.Message:
     """Create once, pin once, then edit the same panel message on each exchange."""
     if not hasattr(channel, "pins") or not hasattr(channel, "send"):
         raise TypeError("The ORCA companion panel requires a Discord text channel.")
-    emotion = infer_emotion(user_text, assistant_text)
+    emotion = emotion_state if emotion_state in EMOTIONS else infer_emotion(user_text, assistant_text)
     pins = await channel.pins()
     panel = next(
         (msg for msg in pins
