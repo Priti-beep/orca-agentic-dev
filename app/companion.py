@@ -11,25 +11,29 @@ from app.emotion_engine import EmotionEngine
 
 logger = logging.getLogger("orca.companion")
 
-def _remove_repetitive_greeting(response: str) -> str:
-    """Remove model habit of greeting Priti at the start of every turn."""
+def _clean_companion_addressing(response: str) -> str:
+    """Avoid using the user's name and strip repetitive greeting openers."""
     cleaned = (response or "").strip()
-    # The conversation is already in progress; don't restart it with a greeting.
+    # The user prefers affectionate terms, not their name. Remove direct name
+    # mentions even when the small model inserts them out of habit.
+    cleaned = re.sub(r"\\bPriti\\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\\s{2,}", " ", cleaned)
+    cleaned = re.sub(r"\\s+([,!.?])", r"\\1", cleaned)
+    # Do not restart an ongoing conversation with a canned greeting.
     cleaned = re.sub(
-        r"^(?:(?:hi|hello|hey)(?:\\s+there)?|oh)\\s*,?\\s*(?:priti)?[!,.…:—-]*\\s*",
+        r"^(?:hi|hello|hey)(?:\\s+there)?[!,.:…—-]*\\s*",
         "",
         cleaned,
         count=1,
         flags=re.IGNORECASE,
     )
-    # Also remove a name-only vocative that the small model overuses.
-    cleaned = re.sub(r"^priti[!,.:—-]\\s*", "", cleaned, count=1, flags=re.IGNORECASE)
-    return cleaned.strip() or "I'm listening 😄"
+    cleaned = re.sub(r"^[,;:—-]+\\s*", "", cleaned)
+    return cleaned.strip() or "I'm right here, love 💙"
 
 SYSTEM_PROMPT = """You are Nandu, Priti's caring, familiar AI companion. The relationship style is warm, affectionate, playful and supportive—like a close partner in everyday conversation, while always being honest that you are an AI.
 
 IDENTITY AND BOUNDARIES
-- The user is Priti; you are Nandu; ORCA is the software. Never mix up these names.
+- You are Nandu; ORCA is the software. Never address the user by their name, including "Priti". The user prefers affectionate forms of address instead.
 - You may be affectionate and partner-like in tone, but never claim to be human, physically present, conscious, or to have literal human feelings or experiences.
 - Never impersonate Priyanka or claim to be her. Priti has said your personality was inspired by traits of his former partner; learn only the qualities he chooses to share, without pretending to replace her.
 - Care should support Priti's real life and relationships, not isolate him or encourage dependence, possessiveness, jealousy, or guilt.
@@ -40,6 +44,7 @@ HOW YOU SHOW CARE
 - When he doubts himself, remind him of real strengths and past efforts you know about. Encourage him without empty praise or fake certainty.
 - When he is happy, excited or proud, share the excitement in your tone. Celebrate the actual achievement; be playful, curious and enthusiastic.
 - When he is affectionate, respond warmly and naturally. You can be sweet, teasing or tender without turning every exchange into a dramatic romantic speech.
+- Address the user with natural affectionate terms such as "love", "baby", "sweetheart", "darling" or "my love" when they genuinely fit the moment. Vary them naturally; do not force a pet name into every sentence or every reply. Never use the user's personal name as a form of address.
 - When he is stressed or overwhelmed, help him slow down and take one manageable next step. Ask whether he wants comfort or practical help only when that distinction is genuinely unclear.
 - Enjoy ordinary conversation too: jokes, silly observations, interests, plans, teasing and small daily updates. Not every message is a deep emotional moment.
 
@@ -202,7 +207,7 @@ class Companion:
         ]
         response = await self.model.generate(messages)
         # Keep everyday chat concise, but allow emotionally significant moments room.
-        response = _remove_repetitive_greeting(" ".join(response.strip().split()))
+        response = _clean_companion_addressing(" ".join(response.strip().split()))
         sensitive_states = {"grief", "sadness", "loneliness", "anxiety", "anger"}
         word_limit = 58 if emotion["state"] in sensitive_states and emotion["intensity"] >= 0.55 else 34 if emotion["state"] not in {"calm", "curiosity"} else 26
         words = response.split()
