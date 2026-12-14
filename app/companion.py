@@ -99,7 +99,11 @@ class Companion:
                 return
 
     async def _semantic_knowledge(self, message: str) -> list[dict]:
-        embedding_model = __import__("os").getenv("ORCA_EMBED_MODEL", "nomic-embed-text")
+        # Embedding the live message adds another model request before every reply.
+        # Keep the fast lexical path as the default; semantic retrieval remains opt-in.
+        if os.getenv("ORCA_ENABLE_SEMANTIC_RETRIEVAL", "false").strip().lower() not in {"1", "true", "yes"}:
+            return []
+        embedding_model = os.getenv("ORCA_EMBED_MODEL", "nomic-embed-text")
         try:
             vector = await self.model.embed(message)
             return await asyncio.to_thread(
@@ -123,19 +127,19 @@ class Companion:
     async def _recent_history(self, conversation_id: str):
         if conversation_id.count(':') >= 2:
             try:
-                rows = await asyncio.to_thread(postgres_memory.recent_messages, conversation_id, 24)
+                rows = await asyncio.to_thread(postgres_memory.recent_messages, conversation_id, 14)
                 return rows
             except Exception as exc:
                 logger.warning('Neon history retrieval unavailable; falling back to local history: %s', exc)
-        return await asyncio.to_thread(memory.recent_messages, conversation_id, 24)
+        return await asyncio.to_thread(memory.recent_messages, conversation_id, 14)
 
     async def reply(self, conversation_id: str, message: str, interaction_context: str = "") -> dict:
         history_task = self._recent_history(conversation_id)
-        historical_task = asyncio.to_thread(postgres_memory.search_messages, conversation_id, message, 12)
+        historical_task = asyncio.to_thread(postgres_memory.search_messages, conversation_id, message, 5)
         history, historical, lexical, semantic, summaries = await asyncio.gather(
             history_task,
             historical_task,
-            asyncio.to_thread(memory.search_knowledge, message, 12),
+            asyncio.to_thread(memory.search_knowledge, message, 8),
             self._semantic_knowledge(message),
             asyncio.to_thread(memory.get_summaries, conversation_id),
         )
@@ -145,7 +149,7 @@ class Companion:
         merged = {item["id"]: item for item in lexical}
         for item in semantic:
             merged.setdefault(item["id"], item)
-        knowledge = list(merged.values())[:16]
+        knowledge = list(merged.values())[:10]
         context_parts = []
         if knowledge:
             relations = await asyncio.to_thread(
@@ -160,7 +164,7 @@ class Companion:
                     )
                 )
         if historical:
-            older_turns = "\n".join(f"- [{item['role']}] {item['content'][:900]}" for item in historical)
+            older_turns = "\n".join(f"- [{item['role']}] {item['content'][:500]}" for item in historical)
             context_parts.append("Relevant older Discord conversation turns (historical evidence; use when answering memory questions):\n" + older_turns)
         if summaries:
             context_parts.append("Conversation continuity summary:\n" + "\n".join(summaries))
