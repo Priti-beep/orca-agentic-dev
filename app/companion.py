@@ -6,6 +6,7 @@ import os
 from app.local_llm import OllamaClient
 from app import memory, postgres_memory
 from app.learning import learn_exchange, maybe_summarize_conversation
+from app.emotion_engine import EmotionEngine
 
 logger = logging.getLogger("orca.companion")
 
@@ -80,6 +81,7 @@ CONTINUITY AND MEMORY
 class Companion:
     def __init__(self, model: OllamaClient):
         self.model = model
+        self.emotion_engine = EmotionEngine()
         self._learning_tasks: set[asyncio.Task] = set()
 
     async def _index_knowledge_in_background(self):
@@ -137,6 +139,7 @@ class Companion:
             self._semantic_knowledge(message),
             asyncio.to_thread(memory.get_summaries, conversation_id),
         )
+        emotion = self.emotion_engine.analyze(conversation_id, message, history)
         # Merge lexical and semantic hits without duplicates; lexical matches remain
         # useful even when the optional embedding model is not installed.
         merged = {item["id"]: item for item in lexical}
@@ -166,19 +169,25 @@ class Companion:
                                  "\n".join(f"- [{item['category']}] {item['content']}" for item in knowledge))
         else:
             context_parts.append("No matching saved knowledge.")
+        emotional_context = (
+            "\n\nCURRENT EMOTIONAL READING (tentative, not a diagnosis): "
+            f"{emotion['state']} | intensity {emotion['intensity']}/1 | confidence {emotion['confidence']}/1.\n"
+            f"Response guidance: {emotion['response_mode']}\n"
+            "Respond to the actual details. Do not mention this analysis or label the user's emotion."
+        )
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT + ("\n\nCURRENT MOMENT: " + interaction_context if interaction_context else "") + "\n\n" + "\n\n".join(context_parts)},
+            {"role": "system", "content": SYSTEM_PROMPT + emotional_context + ("\n\nCURRENT MOMENT: " + interaction_context if interaction_context else "") + "\n\n" + "\n\n".join(context_parts)},
             *history,
             {"role": "user", "content": message},
         ]
         response = await self.model.generate(messages)
-        # Local models sometimes ignore style instructions and produce a mini-monologue.
-        # Keep Discord chat conversational: one compact paragraph, at most 22 words.
+        # Keep everyday chat concise, but allow emotionally significant moments room.
         response = " ".join(response.strip().split())
-        # Hard cap every ordinary Discord turn so a verbose local-model answer cannot leak through.
+        sensitive_states = {"grief", "sadness", "loneliness", "anxiety", "anger"}
+        word_limit = 58 if emotion["state"] in sensitive_states and emotion["intensity"] >= 0.55 else 34 if emotion["state"] not in {"calm", "curiosity"} else 26
         words = response.split()
-        if len(words) > 22:
-            shortened = " ".join(words[:22])
+        if len(words) > word_limit:
+            shortened = " ".join(words[:word_limit])
             last_stop = max(shortened.rfind("."), shortened.rfind("!"), shortened.rfind("?"))
             response = shortened[:last_stop + 1].strip() if last_stop >= 12 else shortened.rstrip(",;:") + "…"
         await asyncio.to_thread(memory.save_message, conversation_id, "user", message)
@@ -189,4 +198,4 @@ class Companion:
             task = asyncio.create_task(self._learn_in_background(conversation_id, message))
             self._learning_tasks.add(task)
             task.add_done_callback(self._learning_tasks.discard)
-        return {"conversation_id": conversation_id, "reply": response, "provider": getattr(self.model, "provider", "ollama-local")}
+        return {"conversation_id": conversation_id, "reply": response, "emotion": emotion, "provider": getattr(self.model, "provider", "ollama-local")}
