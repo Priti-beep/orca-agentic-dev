@@ -353,7 +353,7 @@ async def proactive_checkins():
                 continue
             try:
                 nudges = [
-                    "Heeey Priti, where have you wandered off to? 🐋💙",
+                    "Heeey love, where have you wandered off to? 🐋💙",
                     "Pssst. It's been a little quiet in here. What are you up to? 👀",
                     "Helloooo, stranger. Just popping in to say hi. 💙",
                 ]
