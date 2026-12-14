@@ -1,0 +1,140 @@
+"""Context-aware emotional reading for Nandu.
+
+This is a lightweight local-first layer: no hosted classifier, API key, or extra model call.
+It estimates conversational signals, preserves a small amount of continuity, and tells the
+response/personality and avatar layers how to behave. It never claims certainty about feelings.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+# Patterns are intentionally phrase-oriented. They are cues, not diagnoses.
+_PATTERNS: dict[str, tuple[tuple[str, float], ...]] = {
+    "grief": (
+        (r"\b(she|he|they) (left|chose someone else|is with someone else|moved on)\b", 3.0),
+        (r"\b(can't stay without him|can't stay without her|lost (the person|someone)|six years|6 years)\b", 2.2),
+        (r"\b(break ?up|heartbroken|betray(ed|al)|goodbye forever|miss the person)\b", 2.5),
+        (r"\b(empty|everything feels empty|life feels empty)\b", 1.8),
+    ),
+    "loneliness": (
+        (r"\b(alone|lonely|no one to talk to|nobody understands|by myself)\b", 2.3),
+        (r"\b(missing you|miss you|wish you were here|need some company)\b", 1.8),
+    ),
+    "sadness": (
+        (r"\b(sad|hurt|crying|tears|down today|feeling low|upset|disappointed)\b", 2.0),
+        (r"\b(i'm not okay|not doing okay|rough day|it hurts)\b", 2.0),
+    ),
+    "anxiety": (
+        (r"\b(anxious|worried|scared|afraid|nervous|overthinking|panic|uncertain)\b", 2.0),
+        (r"\b(what if|can't stop thinking|i'm stressed)\b", 1.2),
+    ),
+    "anger": (
+        (r"\b(furious|pissed off|enraged|i'm angry|so angry|hate them)\b", 2.2),
+    ),
+    "frustration": (
+        (r"\b(frustrated|annoyed|fed up|irritated|stuck|this is ridiculous|not working)\b", 2.0),
+    ),
+    "excitement": (
+        (r"\b(so excited|can't wait|finally|got the job|we did it|it worked|let's go)\b", 2.0),
+        (r"\b(amazing|awesome|incredible|yess+|woohoo)\b", 1.4),
+    ),
+    "joy": (
+        (r"\b(happy|great news|good news|proud of|that made my day|feeling good)\b", 1.8),
+        (r"\b(thank you so much|this is perfect)\b", 1.0),
+    ),
+    "affection": (
+        (r"\b(love you|miss you|care about you|you mean a lot|good night|take care)\b", 1.8),
+        (r"\b(so glad you're here|glad to talk to you)\b", 1.5),
+    ),
+    "playful": (
+        (r"\b(lol|lmao|haha+|hehe+|just kidding|teasing|guess what)\b", 1.5),
+        (r"😂|🤣|😜|😉", 1.0),
+    ),
+    "curiosity": (
+        (r"\b(why|how does|how do|what if|explain|i wonder|curious)\b", 1.0),
+    ),
+}
+
+_RESPONSE_MODE = {
+    "grief": "Be steady and tender. Reflect one concrete detail the user shared; don't rush to advice. Let silence or a gentle question be okay.",
+    "loneliness": "Offer warm company without implying exclusivity or dependence. Be present and invite the user to share, without pressure.",
+    "sadness": "Acknowledge the specific hurt first. Avoid silver linings, generic reassurance, or immediately fixing it.",
+    "anxiety": "Use a calm, grounding tone. Separate what is known from what is feared; offer one manageable next step only if useful.",
+    "anger": "Don't tone-police. Recognize what feels unfair, then help clarify what happened or what the user wants to do.",
+    "frustration": "Be practical and collaborative. Don't repeat sympathy; identify the actual obstacle and help move it forward.",
+    "excitement": "Match the energy and celebrate the specific news. Be spontaneous, not formal.",
+    "joy": "Share the positive moment and show genuine interest in the details.",
+    "affection": "Receive affection naturally and warmly. Don't escalate into possessiveness or claims of human feelings.",
+    "playful": "Be light, quick and a little cheeky. Play along when appropriate; don't turn it into therapy.",
+    "curiosity": "Answer directly and explore the question. Don't add emotional filler.",
+    "calm": "Use relaxed everyday conversation. Be curious when there is something worth asking; don't force a question.",
+}
+
+_AVATAR_STATE = {
+    "grief": "concerned", "loneliness": "concerned", "sadness": "concerned",
+    "anxiety": "concerned", "anger": "frustrated", "frustration": "frustrated",
+    "excitement": "excited", "joy": "happy", "affection": "affectionate",
+    "playful": "playful", "curiosity": "curious", "calm": "calm",
+}
+
+
+class EmotionEngine:
+    """A conservative, explainable emotion reader with per-conversation continuity."""
+
+    def __init__(self) -> None:
+        self._last: dict[str, dict[str, Any]] = {}
+
+    def analyze(self, conversation_id: str, message: str, history: list[dict] | None = None) -> dict[str, Any]:
+        text = (message or "").strip().lower()
+        scores: dict[str, float] = {name: 0.0 for name in _PATTERNS}
+        matched: list[str] = []
+
+        # Explicit negation/correction should suppress a keyword-only reading.
+        explicit_neutral = bool(re.search(
+            r"\b(i'm|i am) not (sad|angry|upset|lonely|worried|anxious)\b|"
+            r"\bnot (sad|angry|upset|lonely|worried|anxious), just\b", text
+        ))
+
+        if not explicit_neutral:
+            for emotion, patterns in _PATTERNS.items():
+                for pattern, weight in patterns:
+                    if re.search(pattern, text, flags=re.IGNORECASE):
+                        scores[emotion] += weight
+                        matched.append(emotion)
+            # Intensifiers increase strength without changing the inferred category.
+            if re.search(r"\b(really|so|extremely|absolutely|deeply|very)\b|!{2,}", text):
+                scores = {key: value * 1.15 for key, value in scores.items()}
+
+        # History can resolve continuity, but never outweighs what the user says now.
+        previous = self._last.get(conversation_id, {})
+        ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+        state, score = ranked[0] if ranked else ("calm", 0.0)
+
+        if explicit_neutral or score < 1.0:
+            state, intensity, confidence = "calm", 0.18, 0.45
+        else:
+            # A higher threshold keeps ambiguous words from being treated as certainty.
+            confidence = min(0.95, 0.42 + score * 0.12)
+            intensity = min(1.0, 0.28 + score * 0.14)
+            if score < 1.5:
+                confidence = min(confidence, 0.62)
+
+        # If the current message is emotionally ambiguous, retain a faint trace of the
+        # prior state, not its full intensity. Never carry grief into every later turn.
+        if state == "calm" and previous.get("state") not in (None, "calm") and not explicit_neutral:
+            prior = previous["state"]
+            prior_intensity = float(previous.get("intensity", 0.0)) * 0.42
+            if prior_intensity >= 0.28:
+                state, intensity, confidence = prior, prior_intensity, min(0.6, float(previous.get("confidence", 0.5)) * 0.75)
+
+        reading = {
+            "state": state,
+            "intensity": round(float(intensity), 2),
+            "confidence": round(float(confidence), 2),
+            "avatar_state": _AVATAR_STATE.get(state, "calm"),
+            "response_mode": _RESPONSE_MODE.get(state, _RESPONSE_MODE["calm"]),
+            "evidence": sorted(set(matched)),
+        }
+        self._last[conversation_id] = reading
+        return reading
