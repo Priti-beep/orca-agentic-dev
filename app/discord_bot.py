@@ -189,7 +189,7 @@ async def on_message(message: discord.Message):
                     content=text, created_at=message.created_at,
                 )
             try:
-                panel = await update_companion_panel(message.channel, text, response)
+                panel = await update_companion_panel(message.channel, text, response, emotion_state=result.get("emotion", {}).get("avatar_state"))
                 launch_view = build_launch_view()
                 if launch_view:
                     await panel.edit(view=launch_view)
