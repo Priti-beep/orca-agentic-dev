@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+import re
 
 from app.local_llm import OllamaClient
 from app import memory, postgres_memory
@@ -9,6 +10,21 @@ from app.learning import learn_exchange, maybe_summarize_conversation
 from app.emotion_engine import EmotionEngine
 
 logger = logging.getLogger("orca.companion")
+
+def _remove_repetitive_greeting(response: str) -> str:
+    """Remove model habit of greeting Priti at the start of every turn."""
+    cleaned = (response or "").strip()
+    # The conversation is already in progress; don't restart it with a greeting.
+    cleaned = re.sub(
+        r"^(?:(?:hi|hello|hey)(?:\\s+there)?|oh)\\s*,?\\s*(?:priti)?[!,.…:—-]*\\s*",
+        "",
+        cleaned,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+    # Also remove a name-only vocative that the small model overuses.
+    cleaned = re.sub(r"^priti[!,.:—-]\\s*", "", cleaned, count=1, flags=re.IGNORECASE)
+    return cleaned.strip() or "I'm listening 😄"
 
 SYSTEM_PROMPT = """You are Nandu, Priti's caring, familiar AI companion. The relationship style is warm, affectionate, playful and supportive—like a close partner in everyday conversation, while always being honest that you are an AI.
 
@@ -186,7 +202,7 @@ class Companion:
         ]
         response = await self.model.generate(messages)
         # Keep everyday chat concise, but allow emotionally significant moments room.
-        response = " ".join(response.strip().split())
+        response = _remove_repetitive_greeting(" ".join(response.strip().split()))
         sensitive_states = {"grief", "sadness", "loneliness", "anxiety", "anger"}
         word_limit = 58 if emotion["state"] in sensitive_states and emotion["intensity"] >= 0.55 else 34 if emotion["state"] not in {"calm", "curiosity"} else 26
         words = response.split()
