@@ -279,7 +279,7 @@ class Companion:
 
         # Live fact extraction is expensive on a small local model. Run it only
         # for explicit durable preferences/plans/corrections or summary checkpoints.
-        if should_learn(message) or len(history) >= 38:
+        if should_learn(message) or len(history) >= 20:
             task = asyncio.create_task(self._maintain_in_background(conversation_id, message))
             self._learning_tasks.add(task)
             task.add_done_callback(self._learning_tasks.discard)
