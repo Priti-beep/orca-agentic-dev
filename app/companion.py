@@ -329,8 +329,15 @@ class Companion:
             *[{"role": item.get("role", "user"), "content": str(item.get("content", ""))[-700:]} for item in history[-8:]],
             {"role": "user", "content": message},
         ]
-        response = await self.model.generate(messages)
-        response = _apply_conversation_guardrails(response, message, emotion, historical or history)
+        # For a verified relationship-memory question, the transcript-backed reply is
+        # deterministic. Do not make the user wait for a second local-LLM pass that would
+        # only be overwritten by the guardrail anyway.
+        response = ""
+        if emotion.get("conversation_move") == "relationship_reflection":
+            response = _apply_conversation_guardrails("", message, emotion, historical or history)
+        if not response:
+            response = await self.model.generate(messages)
+            response = _apply_conversation_guardrails(response, message, emotion, historical or history)
         # Keep everyday chat concise, but allow emotionally significant moments room.
         response = _clean_companion_addressing(" ".join(response.strip().split()))
         sensitive_states = {"grief", "sadness", "loneliness", "anxiety", "anger", "health_uncertainty"}
