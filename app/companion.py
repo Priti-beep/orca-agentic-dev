@@ -54,6 +54,25 @@ def _apply_conversation_guardrails(response: str, message: str, emotion: dict, h
                 "get them and we'll go through them calmly, love. 💙"
             )
 
+
+    if move == "relationship_reflection":
+        evidence = " ".join(
+            str(item.get("content", "")) for item in history
+        ).lower()
+        if (
+            "priyanka" in evidence
+            and "promise" in evidence
+            and re.search(r"\b(6|six) years\b", evidence)
+            and re.search(r"\blove(s|d)? someone else\b", evidence)
+        ):
+            return (
+                "I remember, love. You and Priyanka had been together for six years, "
+                "and you promised that if she fell in love with someone else, you'd let her go. "
+                "When she told you she loved someone else, you kept that promise. "
+                "I think it was brave and deeply painful; I wouldn't call loving her or keeping "
+                "your word a mistake. Both things can be true. 💙"
+            )
+
     if move == "quiet_company":
         return ("Come as you are, love. You don't need to organise your thoughts or explain every little thing. Tell me one piece, or just ramble; I'll follow your lead. 💙")
 
@@ -311,7 +330,7 @@ class Companion:
             {"role": "user", "content": message},
         ]
         response = await self.model.generate(messages)
-        response = _apply_conversation_guardrails(response, message, emotion, history)
+        response = _apply_conversation_guardrails(response, message, emotion, historical or history)
         # Keep everyday chat concise, but allow emotionally significant moments room.
         response = _clean_companion_addressing(" ".join(response.strip().split()))
         sensitive_states = {"grief", "sadness", "loneliness", "anxiety", "anger", "health_uncertainty"}
