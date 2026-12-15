@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app import memory
+from app import memory, postgres_memory
 
 
 class MemoryStoreTests(unittest.TestCase):
@@ -44,6 +44,16 @@ class MemoryStoreTests(unittest.TestCase):
             memory.search_memories("text-only conversations"),
             ["User prefers text-only conversations"],
         )
+
+    def test_transcript_search_extracts_real_words_and_promise_variants(self):
+        terms = postgres_memory.extract_search_terms(
+            "Do you remember the promise I made to Priyanka and why letting her go hurt?"
+        )
+        self.assertIn("priyanka", terms)
+        self.assertIn("promise", terms)
+        self.assertIn("promised", terms)
+        self.assertNotIn("you", terms)
+        self.assertNotIn("the", terms)
 
     def test_learning_cursor_advances(self):
         memory.save_message("chat-1", "user", "I prefer concise replies.")
