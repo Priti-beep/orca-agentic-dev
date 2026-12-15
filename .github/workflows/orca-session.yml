@@ -89,8 +89,6 @@ jobs:
           OLLAMA_BASE_URL: http://127.0.0.1:11434
           ORCA_MODEL: qwen2.5:3b
           ORCA_DATA_DIR: data
-          ORCA_BUILD_BRANCH: ${{ env.ORCA_BUILD_BRANCH }}
-          ORCA_BUILD_COMMIT: ${{ env.ORCA_BUILD_COMMIT }}
         run: |
           test -n "$DISCORD_BOT_TOKEN" || (echo "Missing DISCORD_BOT_TOKEN repository secret" && exit 1)
           test -n "$ORCA_DISCORD_OWNER_ID" || (echo "Missing ORCA_DISCORD_OWNER_ID repository secret" && exit 1)
