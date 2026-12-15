@@ -15,6 +15,14 @@ class EmotionEngineTests(unittest.TestCase):
         self.assertEqual(result["state"], "grief")
         self.assertEqual(result["avatar_state"], "concerned")
 
+    def test_relationship_promise_question_gets_memory_reflection_move(self):
+        result = self.engine.analyze(
+            "test",
+            "Do you remember the promise I made to Priyanka? Was letting her go the bravest thing or a painful mistake?"
+        )
+        self.assertEqual(result["state"], "grief")
+        self.assertEqual(result["conversation_move"], "relationship_reflection")
+
     def test_playful_message_is_not_treated_as_distress(self):
         result = self.engine.analyze("test", "Guess what 😂")
         self.assertEqual(result["state"], "playful")
