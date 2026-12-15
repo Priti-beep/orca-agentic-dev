@@ -198,11 +198,25 @@ class Companion:
                                  "\n".join(f"- [{item['category']}] {item['content']}" for item in knowledge))
         else:
             context_parts.append("No matching saved knowledge.")
+        recent_assistant_replies = [
+            item.get("content", "").strip()[:140]
+            for item in history
+            if item.get("role") == "assistant" and item.get("content", "").strip()
+        ][-3:]
+        anti_repetition = ""
+        if recent_assistant_replies:
+            anti_repetition = (
+                "\n\nRECENT REPLIES — DO NOT REUSE THEIR OPENINGS OR SENTENCE SHAPES:\n"
+                + "\n".join(f"- {item}" for item in recent_assistant_replies)
+                + "\nMake this reply feel like the next turn in the same conversation, not a fresh greeting or repeated reassurance."
+            )
         emotional_context = (
             "\n\nCURRENT EMOTIONAL READING (tentative, not a diagnosis): "
             f"{emotion['state']} | intensity {emotion['intensity']}/1 | confidence {emotion['confidence']}/1.\n"
             f"Response guidance: {emotion['response_mode']}\n"
+            f"Conversational move: {emotion['conversation_move']} — {emotion['move_guidance']}\n"
             "Respond to the actual details. Do not mention this analysis or label the user's emotion."
+            + anti_repetition
         )
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT + emotional_context + ("\n\nCURRENT MOMENT: " + interaction_context if interaction_context else "") + "\n\n" + "\n\n".join(context_parts)},
