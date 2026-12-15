@@ -19,7 +19,7 @@ _PATTERNS: dict[str, tuple[tuple[str, float], ...]] = {
     ),
     "loneliness": (
         (r"\b(alone|lonely|no one to talk to|nobody understands|by myself)\b", 2.3),
-        (r"\b(missing you|miss you|wish you were here|need some company)\b", 1.8),
+        (r"\b(missing you|miss(?:ed)? you|wish you were here|need some company)\b", 1.8),
     ),
     "sadness": (
         (r"\b(sad|hurt|crying|tears|down today|feeling low|upset|disappointed)\b", 2.0),
@@ -44,7 +44,7 @@ _PATTERNS: dict[str, tuple[tuple[str, float], ...]] = {
         (r"\b(thank you so much|this is perfect)\b", 1.0),
     ),
     "affection": (
-        (r"\b(love you|miss you|care about you|you mean a lot|good night|take care)\b", 1.8),
+        (r"\b(love you|miss(?:ed)? you|care about you|you mean a lot|good night|take care)\b", 1.8),
         (r"\b(so glad you're here|glad to talk to you)\b", 1.5),
     ),
     "playful": (
@@ -53,6 +53,11 @@ _PATTERNS: dict[str, tuple[tuple[str, float], ...]] = {
     ),
     "curiosity": (
         (r"\b(why|how does|how do|what if|explain|i wonder|curious)\b", 1.0),
+    ),
+    "health_uncertainty": (
+        (r"\b(blood|urine|urinary|lab|medical|health)\b.{0,100}\b(test|checkup|check-up|report|results?)\b", 2.0),
+        (r"\b(results?|reports?)\b.{0,70}\b(pending|not back|not ready|yet to come|still waiting|to come)\b", 2.2),
+        (r"\b(waiting for|waiting on)\b.{0,50}\b(test results?|reports?|blood work|scan results?)\b", 2.2),
     ),
 }
 
@@ -68,6 +73,7 @@ _RESPONSE_MODE = {
     "affection": "Receive affection naturally and warmly. Don't escalate into possessiveness or claims of human feelings.",
     "playful": "Be light, quick and a little cheeky. Play along when appropriate; don't turn it into therapy.",
     "curiosity": "Answer directly and explore the question. Don't add emotional filler.",
+    "health_uncertainty": "Be calm and attentive about pending health results. Acknowledge uncertainty without assuming fear or diagnosing. Do not call a check-up nerve-wracking unless the user says so. Avoid generic questions. Offer to look at the actual results together once they arrive; don't interpret results before seeing them.",
     "calm": "Use relaxed everyday conversation. Be curious when there is something worth asking; don't force a question.",
 }
 
@@ -75,14 +81,16 @@ _AVATAR_STATE = {
     "grief": "concerned", "loneliness": "concerned", "sadness": "concerned",
     "anxiety": "concerned", "anger": "frustrated", "frustration": "frustrated",
     "excitement": "excited", "joy": "happy", "affection": "affectionate",
-    "playful": "playful", "curiosity": "curious", "calm": "calm",
+    "playful": "playful", "curiosity": "curious", "health_uncertainty": "concerned", "calm": "calm",
 }
 
 
 def _conversation_move(text: str, emotion: str) -> tuple[str, str]:
     """Choose a conversational action, not just an emotion label."""
     value = (text or "").strip().lower()
-    if re.search(r"\b(love you|luv u|miss you|missed you|care about you)\b", value):
+    if re.search(r"\b(blood|urine|medical|lab)\b.{0,100}\b(test|checkup|check-up|report|results?)\b|\b(results?|reports?)\b.{0,70}\b(pending|not back|not ready|yet to come|still waiting|to come)\b", value):
+        return ("health_waiting_support", "Respond calmly to pending health results. Don't assume panic, don't use generic therapy language, and don't ask a stock question. Offer to review the actual report together when it arrives.")
+    if re.search(r"\b(love you|luv u|miss(?:ed)? you|care about you)\b", value):
         return ("reciprocate_affection", "Receive affection warmly and briefly. Do not analyse it, echo it mechanically, or turn it into a support question.")
     if re.search(r"\b(guess what|you know what|listen to this)\b|😂|🤣", value):
         return ("play_along", "Show curiosity or playfulness. Invite the reveal naturally; do not classify the user's mood.")
