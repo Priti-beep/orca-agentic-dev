@@ -100,14 +100,16 @@ _SHORT_CUES = re.compile(
 _LONG_CUES = re.compile(
     r"\b(explain in detail|go deep|deep dive|tell me everything|long answer|"
     r"walk me through|step by step|write a story|what do you think|be honest|"
-    r"help me understand|let's talk about|can we talk|i need to talk)\b",
+    r"help me understand|let's talk about|can we talk|i need to talk|was i right|was my decision|"
+    r"why do i|what should i do|i wonder whether|i don't know what i want|i'm totally confused)\b",
     re.IGNORECASE,
 )
 _EMOTIONAL_CUES = re.compile(
     r"\b(i feel|i'm feeling|i am feeling|i miss|i'm scared|i am scared|"
     r"i'm confused|i am confused|i feel empty|i feel lonely|i'm hurt|"
     r"i am hurt|i can't move on|i cannot move on|i don't know what to do|"
-    r"i wish|i'm not okay|i am not okay)\b",
+    r"i wish|i'm not okay|i am not okay|sometimes i wonder|no one will ever|"
+    r"i feel like nobody|i'm worried|i am worried)\b",
     re.IGNORECASE,
 )
 
