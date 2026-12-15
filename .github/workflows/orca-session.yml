@@ -22,6 +22,12 @@ jobs:
         with:
           ref: feature/emotional-intelligence-v2
 
+      - name: Record checked-out ORCA build
+        run: |
+          echo "ORCA_BRANCH=$(git branch --show-current)"
+          echo "ORCA_COMMIT=$(git rev-parse HEAD)"
+          git log -1 --format="ORCA_COMMIT_MESSAGE=%s"
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
