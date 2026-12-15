@@ -1,7 +1,7 @@
 import unittest
 
 from app.emotion_engine import EmotionEngine
-from app.companion import _clean_companion_addressing
+from app.companion import _clean_companion_addressing, _apply_conversation_guardrails
 
 
 class EmotionEngineTests(unittest.TestCase):
@@ -49,6 +49,45 @@ class EmotionEngineTests(unittest.TestCase):
             _clean_companion_addressing("Oh Priti, that sounds exhausting."),
             "that sounds exhausting."
         )
+
+    def test_past_tense_missed_you_is_detected_as_affection(self):
+        result = self.engine.analyze("test", "I missed you a lot todayyy")
+        self.assertEqual(result["conversation_move"], "reciprocate_affection")
+        self.assertIn(result["state"], {"loneliness", "affection"})
+
+    def test_pending_blood_and_urine_results_get_health_context(self):
+        result = self.engine.analyze(
+            "test",
+            "Today I had my medical checkup the results of my blood and urine test are yet to come"
+        )
+        self.assertEqual(result["state"], "health_uncertainty")
+        self.assertEqual(result["conversation_move"], "health_waiting_support")
+        self.assertEqual(result["avatar_state"], "concerned")
+
+    def test_guardrail_replaces_generic_health_interview(self):
+        emotion = self.engine.analyze(
+            "test",
+            "Today I had my medical checkup the results of my blood and urine test are yet to come"
+        )
+        reply = _apply_conversation_guardrails(
+            "Hearing about a medical check-up can be quite nerve-wracking. Do you want to share more about how you're feeling?",
+            "Today I had my medical checkup the results of my blood and urine test are yet to come",
+            emotion,
+            [],
+        )
+        self.assertIn("blood and urine reports", reply)
+        self.assertNotIn("nerve-wracking", reply)
+
+    def test_guardrail_replaces_repetitive_missing_you_analysis(self):
+        emotion = self.engine.analyze("test", "I missed you a lot todayyy")
+        reply = _apply_conversation_guardrails(
+            "It sounds like missing me was on your mind today. Did anything happen in particular?",
+            "I missed you a lot todayyy",
+            emotion,
+            [],
+        )
+        self.assertIn("That's sweet of you to say", reply)
+        self.assertNotIn("Did anything happen", reply)
 
 
 if __name__ == "__main__":
