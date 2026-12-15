@@ -37,7 +37,7 @@ def _response_token_budget(message: str, emotion: dict) -> int:
     state = emotion.get("state", "calm")
     move = emotion.get("conversation_move", "")
 
-    if move in {"playful_tease", "play_along", "reciprocate_affection"}:
+    if move in {"playful_tease", "play_along"}:
         return 80
     if len(words) <= 9 and not text.endswith("?") and state in {
         "calm", "playful", "affection", "gratitude"
