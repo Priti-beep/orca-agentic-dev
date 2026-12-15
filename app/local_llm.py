@@ -14,12 +14,20 @@ class OllamaClient:
         self.model = os.getenv("ORCA_MODEL", "qwen2.5:3b")
         self.timeout = float(os.getenv("ORCA_MODEL_TIMEOUT", "180"))
 
-    async def generate(self, messages: list[dict], *, temperature: float = 0.7) -> str:
+    async def generate(self, messages: list[dict], *, temperature: float = 0.84, max_tokens: int | None = None) -> str:
+        configured_limit = int(os.getenv("ORCA_MAX_RESPONSE_TOKENS", "256"))
+        token_limit = max_tokens if max_tokens is not None else configured_limit
+        token_limit = max(48, min(int(token_limit), configured_limit))
         payload = {
             "model": self.model,
             "messages": messages,
             "stream": False,
-            "options": {"temperature": temperature},
+            "options": {
+                "temperature": min(temperature, 0.84),
+                "num_predict": token_limit,
+                "repeat_penalty": 1.12,
+                "top_p": 0.92,
+            },
         }
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
