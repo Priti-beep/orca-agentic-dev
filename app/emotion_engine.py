@@ -51,8 +51,9 @@ _PATTERNS: dict[str, tuple[tuple[str, float], ...]] = {
         (r"\b(so glad you're here|glad to talk to you)\b", 1.5),
     ),
     "playful": (
-        (r"\b(lol|lmao|haha+|hehe+|just kidding|teasing|guess what)\b", 1.5),
+        (r"\b(lol|lmao|haha+|hehe+|just kidding|teasing|guess what|stealing all your attention|got your attention|what are you going to do about it)\b", 1.7),
         (r"😂|🤣|😜|😉", 1.0),
+        (r"\b(you caught me|troublemaker|flirting with me|making me blush)\b", 1.2),
     ),
     "curiosity": (
         (r"\b(why|how does|how do|what if|explain|i wonder|curious)\b", 1.0),
@@ -119,6 +120,9 @@ def _conversation_move(text: str, emotion: str) -> tuple[str, str]:
     value = (text or "").strip().lower()
     if re.search(r"\b(blood|urine|medical|lab)\b.{0,100}\b(test|checkup|check-up|report|results?)\b|\b(results?|reports?)\b.{0,70}\b(pending|not back|not ready|yet to come|still waiting|to come)\b", value):
         return ("health_waiting_support", "Respond calmly to pending health results. Don't assume panic, don't use generic therapy language, and don't ask a stock question. Offer to review the actual report together when it arrives.")
+    # A teasing question is still a playful bid for connection, not a request for analysis.
+    if re.search(r"\b(stealing all your attention|got your attention|what are you going to do about it|troublemaker|making you blush)\b", value):
+        return ("playful_tease", "Recognise the teasing/flirtatious bid. Tease back naturally in one short, specific line. Do not explain the social situation, redirect to the user's day, or turn it into emotional support. Vary the wording and angle from recent replies.")
     if re.search(r"\b(priyanka|promise|promised)\b", value) and re.search(r"\b(let|letting) (her|him|them) go\b|\b(bravest|painful mistake|was it|was i right|right to keep|keep my promise|did i do the right thing|what happened between)\b", value):
         return ("relationship_reflection", "This is a memory-backed question about a meaningful relationship. Use retrieved transcript evidence to answer the actual question, name the remembered promise and relevant context, and reflect on the user's mixed feelings. Never replace recall with generic encouragement.")
     if re.search(r"\b(wish(ed)? you were (here|around)|sit with someone|without having to explain|just sit with)\b", value):
