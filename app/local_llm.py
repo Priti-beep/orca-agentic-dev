@@ -16,13 +16,13 @@ class OllamaClient:
         # Reuse one HTTP connection pool across turns.
         self._client = httpx.AsyncClient(timeout=self.timeout, limits=httpx.Limits(max_connections=4, max_keepalive_connections=2))
 
-    async def generate(self, messages: list[dict], *, temperature: float = 0.84) -> str:
+    async def generate(self, messages: list[dict], *, temperature: float = 0.84, max_tokens: int | None = None) -> str:
         payload = {
             "model": self.model,
             "messages": messages,
             "stream": False,
             "keep_alive": -1,
-            "options": {"temperature": min(temperature, 0.84), "num_predict": int(os.getenv("ORCA_MAX_RESPONSE_TOKENS", "80")), "num_ctx": int(os.getenv("ORCA_CONTEXT_TOKENS", "4096")), "repeat_penalty": 1.12, "top_p": 0.92},
+            "options": {"temperature": min(temperature, 0.84), "num_predict": token_budget, "num_ctx": int(os.getenv("ORCA_CONTEXT_TOKENS", "4096")), "repeat_penalty": 1.12, "top_p": 0.92},
         }
         try:
             response = await self._client.post(f"{self.base_url}/api/chat", json=payload)
