@@ -23,6 +23,13 @@ class EmotionEngineTests(unittest.TestCase):
         self.assertEqual(result["state"], "grief")
         self.assertEqual(result["conversation_move"], "relationship_reflection")
 
+    def test_natural_keep_my_promise_wording_triggers_relationship_reflection(self):
+        result = self.engine.analyze(
+            "test",
+            "Baby, do you remember what happened between me and Priyanka? Tell me what you remember, and honestly, do you think I was right to keep my promise?"
+        )
+        self.assertEqual(result["conversation_move"], "relationship_reflection")
+
     def test_relationship_memory_guardrail_uses_verified_details(self):
         emotion = self.engine.analyze(
             "test",
