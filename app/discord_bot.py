@@ -4,6 +4,7 @@ Only the configured owner is processed; no slash command or mention is required.
 import asyncio
 import logging
 import os
+import re
 from datetime import datetime, timezone
 
 import discord
@@ -53,6 +54,7 @@ class OrcaDiscordBot(commands.Bot):
         # Ignore duplicate gateway deliveries during reconnects.
         self.processed_message_ids = set()
         self.history_imported = False
+        self.history_import_lock = asyncio.Lock()
 
     async def setup_hook(self):
         memory.initialize()
@@ -77,6 +79,18 @@ class OrcaDiscordBot(commands.Bot):
             )
         daily_reflection.start()
         proactive_checkins.start()
+
+    async def ensure_history_imported(self, channel):
+        """Wait for one complete transcript import before answering a memory question."""
+        if not os.getenv('DATABASE_URL', '').strip():
+            return None
+        async with self.history_import_lock:
+            if self.history_imported:
+                return {"already_imported": True}
+            result = await postgres_memory.import_channel_history(channel, OWNER_ID, self.user.id)
+            self.history_imported = True
+            logger.info('Discord history import complete before memory recall: %s', result)
+            return result
 
     async def on_ready(self):
         logger.info("ORCA connected to Discord as %s (ID: %s)", self.user, self.user.id)
@@ -105,10 +119,7 @@ class OrcaDiscordBot(commands.Bot):
             try:
                 panel = await update_companion_panel(channel, "", "")
                 logger.info("ORCA companion panel is ready in #%s.", channel.name)
-                if os.getenv('DATABASE_URL', '').strip() and not self.history_imported:
-                    result = await postgres_memory.import_channel_history(channel, OWNER_ID, self.user.id)
-                    self.history_imported = True
-                    logger.info('Discord history import complete: %s', result)
+                await self.ensure_history_imported(channel)
             except discord.Forbidden:
                 logger.warning(
                     "Cannot create/pin the ORCA panel in #%s. Grant View Channel, Send Messages, "
@@ -152,6 +163,13 @@ async def on_message(message: discord.Message):
         return
 
     conversation_id = f'discord:{OWNER_ID}:{message.channel.id}'
+    # A user can message immediately after /start while on_ready is still importing
+    # Discord history. Gate explicit memory questions on that one-time import.
+    if re.search(r"\\b(do you remember|remember when|what did i tell you|the promise|about [\\w-]+|what happened between)\\b", text, re.IGNORECASE):
+        try:
+            await bot.ensure_history_imported(message.channel)
+        except Exception:
+            logger.exception("Could not complete transcript import before memory question")
     interaction_context = ""
     session = None
     if os.getenv('DATABASE_URL', '').strip():
