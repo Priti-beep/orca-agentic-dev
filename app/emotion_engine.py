@@ -54,6 +54,24 @@ _PATTERNS: dict[str, tuple[tuple[str, float], ...]] = {
     "curiosity": (
         (r"\b(why|how does|how do|what if|explain|i wonder|curious)\b", 1.0),
     ),
+    "pride": (
+        (r"\b(proud of myself|proud of you|i did it|we did it|managed to|finally finished|got promoted|passed the exam)\b", 2.0),
+    ),
+    "gratitude": (
+        (r"\b(thank you|thanks a lot|really appreciate|grateful for|appreciate you)\b", 1.5),
+    ),
+    "embarrassment": (
+        (r"\b(embarrassed|awkward|felt stupid|humiliated|so ashamed|that was cringe)\b", 2.0),
+    ),
+    "boredom": (
+        (r"\b(bored|nothing to do|so dull|same old|boring day)\b", 1.8),
+    ),
+    "confusion": (
+        (r"\b(confused|don't understand|do not understand|not sure what|i'm lost|im lost)\b", 1.7),
+    ),
+    "surprise": (
+        (r"\b(unexpected|can't believe|cannot believe|what just happened|seriously\?)\b", 1.5),
+    ),
     "health_uncertainty": (
         (r"\b(blood|urine|urinary|lab|medical|health)\b.{0,100}\b(test|checkup|check-up|report|results?)\b", 2.0),
         (r"\b(results?|reports?)\b.{0,70}\b(pending|not back|not ready|yet to come|still waiting|to come)\b", 2.2),
@@ -73,6 +91,12 @@ _RESPONSE_MODE = {
     "affection": "Receive affection naturally and warmly. Don't escalate into possessiveness or claims of human feelings.",
     "playful": "Be light, quick and a little cheeky. Play along when appropriate; don't turn it into therapy.",
     "curiosity": "Answer directly and explore the question. Don't add emotional filler.",
+    "pride": "Celebrate the concrete effort or achievement. Let the user enjoy the win; don't immediately move to the next task.",
+    "gratitude": "Receive thanks warmly and simply. Don't make the moment overly sentimental.",
+    "embarrassment": "Be kind and non-judgmental. Reduce the pressure with gentle humour only if it fits; don't dismiss what felt awkward.",
+    "boredom": "Bring some light energy. Offer a playful observation or interesting direction without sounding like a menu.",
+    "confusion": "Slow down and clarify the confusing part in plain language. Don't pretend the user should already know.",
+    "surprise": "Share the surprise and respond to the unexpected detail. Don't over-explain.",
     "health_uncertainty": "Be calm and attentive about pending health results. Acknowledge uncertainty without assuming fear or diagnosing. Do not call a check-up nerve-wracking unless the user says so. Avoid generic questions. Offer to look at the actual results together once they arrive; don't interpret results before seeing them.",
     "calm": "Use relaxed everyday conversation. Be curious when there is something worth asking; don't force a question.",
 }
@@ -81,6 +105,8 @@ _AVATAR_STATE = {
     "grief": "concerned", "loneliness": "concerned", "sadness": "concerned",
     "anxiety": "concerned", "anger": "frustrated", "frustration": "frustrated",
     "excitement": "excited", "joy": "happy", "affection": "affectionate",
+    "pride": "happy", "gratitude": "affectionate", "embarrassment": "thoughtful",
+    "boredom": "playful", "confusion": "curious", "surprise": "excited",
     "playful": "playful", "curiosity": "curious", "health_uncertainty": "concerned", "calm": "calm",
 }
 
@@ -100,6 +126,18 @@ def _conversation_move(text: str, emotion: str) -> tuple[str, str]:
         return ("comfort_without_interview", "Offer one warm, specific, low-pressure response. Do not automatically ask what happened or offer a list of help.")
     if value.endswith("?") or re.search(r"\b(what|why|when|where|who|how|can you|could you|do you)\b", value):
         return ("answer_or_explore", "Answer the actual question first. Ask a follow-up only if needed to answer well.")
+    if emotion == "pride":
+        return ("celebrate", "Celebrate the user's specific effort or win before asking about what comes next.")
+    if emotion == "gratitude":
+        return ("receive_gratitude", "Accept the thanks warmly and naturally; don't overdo the affection.")
+    if emotion == "embarrassment":
+        return ("reassure_gently", "Respond without judgement. Use gentle humour only if the user seems open to it.")
+    if emotion == "boredom":
+        return ("spark_playfulness", "Bring some light energy or an interesting thought; don't offer a robotic list of activities.")
+    if emotion == "confusion":
+        return ("clarify", "Explain simply and patiently, one point at a time.")
+    if emotion == "surprise":
+        return ("share_surprise", "React to the surprising detail before explaining anything.")
     if emotion == "playful":
         return ("play_along", "Keep it light, concise and playful. Do not turn this into emotional support.")
     if emotion == "affection":
