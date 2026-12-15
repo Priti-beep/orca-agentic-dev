@@ -1,7 +1,7 @@
 import unittest
 
 from app.emotion_engine import EmotionEngine
-from app.companion import _clean_companion_addressing, _apply_conversation_guardrails
+from app.companion import _clean_companion_addressing, _apply_conversation_guardrails, _response_token_budget
 
 
 class EmotionEngineTests(unittest.TestCase):
@@ -105,6 +105,28 @@ class EmotionEngineTests(unittest.TestCase):
         self.assertIn("together for six years", reply)
         self.assertIn("you kept that promise", reply)
         self.assertIn("Both things can be true", reply)
+
+
+    def test_response_length_is_short_for_simple_affection(self):
+        budget = _response_token_budget(
+            "Love you baccha",
+            {"state": "affection", "conversation_move": "reciprocate_affection"},
+        )
+        self.assertEqual(budget, 64)
+
+    def test_response_length_expands_for_detailed_requests(self):
+        budget = _response_token_budget(
+            "Please explain the architecture and compare the options step by step.",
+            {"state": "curiosity", "conversation_move": "answer_or_explore"},
+        )
+        self.assertEqual(budget, 240)
+
+    def test_response_length_allows_room_for_emotional_disclosure(self):
+        budget = _response_token_budget(
+            "I keep trying to move forward but I still miss her and some days it feels impossible to know what I should do next.",
+            {"state": "grief", "conversation_move": "relationship_ambivalence"},
+        )
+        self.assertEqual(budget, 190)
 
     def test_playful_message_is_not_treated_as_distress(self):
         result = self.engine.analyze("test", "Guess what 😂")
