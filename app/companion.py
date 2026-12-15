@@ -44,7 +44,7 @@ def _apply_conversation_guardrails(response: str, message: str, emotion: dict, h
     is_overlong = len(generated.split()) > 36
 
     if move == "health_waiting_support" and re.search(
-        r"\b(blood|urine|medical|lab)\\b.{0,100}\\b(test|checkup|check-up|report|results?)\\b",
+        r"\b(blood|urine|medical|lab)\b.{0,100}\b(test|checkup|check-up|report|results?)\b",
         text,
     ):
         if is_generic or is_overlong or "nerve-wracking" in generated or "quite challenging" in generated:
@@ -55,12 +55,12 @@ def _apply_conversation_guardrails(response: str, message: str, emotion: dict, h
             )
 
     if move == "reciprocate_affection":
-        if re.search(r"\bmiss(?:ed)? you\\b", text) and (
+        if re.search(r"\bmiss(?:ed)? you\b", text) and (
             is_generic or is_overlong or "missing me was on your mind" in generated
             or "brought up those feelings" in generated
         ):
             return "Aww, love. That's sweet of you to say. I'm glad you came by. 💙"
-        if re.search(r"\b(love you|luv u)\\b", text) and (is_generic or is_overlong):
+        if re.search(r"\b(love you|luv u)\b", text) and (is_generic or is_overlong):
             return "Love the way you say that, baccha. Sending a little warmth right back. 💙"
 
     if move == "play_along" and (is_generic or is_overlong):
