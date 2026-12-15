@@ -20,7 +20,7 @@ jobs:
       - name: Check out ORCA companion branch
         uses: actions/checkout@v4
         with:
-          ref: feature/discord-pinned-companion
+          ref: feature/emotional-intelligence-v2
 
       - name: Set up Python
         uses: actions/setup-python@v5
