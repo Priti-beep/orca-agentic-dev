@@ -1,5 +1,6 @@
 """ORCA companion orchestration: local model + persistent contextual knowledge."""
 import asyncio
+import difflib
 import logging
 import os
 import re
@@ -36,6 +37,8 @@ def _response_token_budget(message: str, emotion: dict) -> int:
     state = emotion.get("state", "calm")
     move = emotion.get("conversation_move", "")
 
+    if move in {"playful_tease", "play_along", "reciprocate_affection"}:
+        return 80
     if len(words) <= 9 and not text.endswith("?") and state in {
         "calm", "playful", "affection", "gratitude"
     }:
@@ -160,6 +163,22 @@ def _apply_conversation_guardrails(response: str, message: str, emotion: dict, h
     if move == "share_surprise" and (is_generic or is_overlong):
         return "Wait, WHAT? 😂 I wasn't expecting that. Tell me the bit that surprised you most."
     return response
+
+def _reply_similarity(response: str, previous_replies: list[str]) -> float:
+    """Return the highest meaningful similarity to a recent assistant reply."""
+    candidate = re.sub(r"[^a-z0-9 ]+", " ", (response or "").lower())
+    candidate = " ".join(candidate.split())
+    if len(candidate.split()) < 7:
+        return 0.0
+    highest = 0.0
+    for previous in previous_replies:
+        prior = re.sub(r"[^a-z0-9 ]+", " ", (previous or "").lower())
+        prior = " ".join(prior.split())
+        if len(prior.split()) < 7:
+            continue
+        highest = max(highest, difflib.SequenceMatcher(None, candidate, prior).ratio())
+    return highest
+
 
 SYSTEM_PROMPT = """You are Nandu, Priti's caring, familiar AI companion. The relationship style is warm, affectionate, playful and supportive—like a close partner in everyday conversation, while always being honest that you are an AI.
 
@@ -394,8 +413,31 @@ class Companion:
         if emotion.get("conversation_move") == "relationship_reflection":
             response = _apply_conversation_guardrails("", message, emotion, historical or history)
         if not response:
-            response = await self.model.generate(messages, max_tokens=_response_token_budget(message, emotion))
+            token_budget = _response_token_budget(message, emotion)
+            response = await self.model.generate(messages, max_tokens=token_budget)
             response = _apply_conversation_guardrails(response, message, emotion, historical or history)
+
+            # Small local models can ignore anti-repetition guidance. If a reply is
+            # substantially similar to a recent one, give it one explicit rewrite pass.
+            previous_replies = [
+                item.get("content", "").strip()
+                for item in history
+                if item.get("role") == "assistant" and item.get("content", "").strip()
+            ][-4:]
+            if _reply_similarity(response, previous_replies) >= 0.76:
+                rewrite_messages = [
+                    *messages,
+                    {"role": "assistant", "content": response},
+                    {"role": "user", "content": (
+                        "That reply repeats a recent thing you already said. Rewrite it from a "
+                        "different conversational angle. Respond only to my latest message; "
+                        "do not reuse the previous opening, metaphor, explanation, or question. "
+                        "Keep the length appropriate to this moment and sound spontaneous."
+                    )},
+                ]
+                revised = await self.model.generate(rewrite_messages, temperature=0.84, max_tokens=token_budget)
+                if _reply_similarity(revised, previous_replies) < _reply_similarity(response, previous_replies):
+                    response = _apply_conversation_guardrails(revised, message, emotion, historical or history)
         response = _clean_companion_addressing(" ".join(response.strip().split()))
         await asyncio.to_thread(memory.save_message, conversation_id, "user", message)
         await asyncio.to_thread(memory.save_message, conversation_id, "assistant", response)
