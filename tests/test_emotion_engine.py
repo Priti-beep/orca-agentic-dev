@@ -27,6 +27,22 @@ class EmotionEngineTests(unittest.TestCase):
         result = self.engine.analyze("test", "Anyway, what time is it?")
         self.assertLess(result["intensity"], 0.6)
 
+    def test_affection_uses_reciprocation_move(self):
+        result = self.engine.analyze("test", "Love you baccha")
+        self.assertEqual(result["conversation_move"], "reciprocate_affection")
+
+    def test_rough_day_avoids_support_interview(self):
+        result = self.engine.analyze("test", "I had a really exhausting day today")
+        self.assertEqual(result["conversation_move"], "comfort_without_interview")
+
+    def test_playful_message_invites_play_along(self):
+        result = self.engine.analyze("test", "Guess what 😂")
+        self.assertEqual(result["conversation_move"], "play_along")
+
+    def test_user_clarification_is_accepted(self):
+        result = self.engine.analyze("test", "Nah, just had a rough day")
+        self.assertEqual(result["conversation_move"], "accept_and_follow")
+
 
 if __name__ == "__main__":
     unittest.main()
