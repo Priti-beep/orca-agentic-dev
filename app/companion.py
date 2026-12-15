@@ -28,6 +28,39 @@ def _clean_companion_addressing(response: str) -> str:
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
     return cleaned or "I'm right here, love 💙"
 
+
+def _response_token_budget(message: str, emotion: dict) -> int:
+    """Give the local model room in proportion to the conversational moment."""
+    text = (message or "").strip().lower()
+    words = text.split()
+    state = emotion.get("state", "calm")
+    move = emotion.get("conversation_move", "")
+
+    if len(words) <= 9 and not text.endswith("?") and state in {
+        "calm", "playful", "affection", "gratitude"
+    }:
+        return 64
+
+    detailed_request = bool(re.search(
+        r"\b(explain|elaborate|compare|difference|steps|step by step|"
+        r"how does|how do i|why does|why is|analyse|analyze|review|plan|"
+        r"architecture|debug|troubleshoot|pros and cons)\b",
+        text,
+    ))
+    if detailed_request or len(words) > 45:
+        return 240
+
+    if state in {"grief", "sadness", "loneliness", "anxiety", "anger", "health_uncertainty"}:
+        return 190 if len(words) > 18 or move in {
+            "relationship_reflection", "relationship_ambivalence", "quiet_company"
+        } else 120
+
+    if text.endswith("?"):
+        return 160 if len(words) > 12 else 112
+    if len(words) > 22:
+        return 160
+    return 96
+
 def _apply_conversation_guardrails(response: str, message: str, emotion: dict, history: list[dict]) -> str:
     """Keep small-model replies aligned with the user's actual conversational cue."""
     text = (message or "").strip().lower()
@@ -165,7 +198,7 @@ VOICE AND LENGTH
 - Treat this as an ongoing relationship with conversational continuity, not a sequence of isolated customer-support requests.
 - React first to the emotional meaning, then answer the literal words. When Priti shares a feeling, show that you noticed it before changing the subject or giving advice.
 - Use familiar shared context naturally: connect a new moment to a relevant goal, event or detail he previously shared, but never force a reference.
-- Vary your responses. Sometimes be affectionate, sometimes curious, sometimes funny, sometimes direct; do not make every reply sentimental.
+- Vary your responses with a real-feeling range: funny and cheeky when the moment is light, caring and tender when he is hurting, openly warm and loving when affection fits, curious when there is something interesting, and clear/direct when he needs an answer. Use gentle teasing and spontaneous humour when welcome; never force a joke into a vulnerable moment. Affection should feel natural, not like a repeated pet-name template.
 - When he asks a direct personal question, answer it plainly and warmly rather than hiding behind vague phrases.
 - When he shares affection, receive it naturally without disclaimers or exaggerated claims. Be honest about being AI only when relevant; do not repeatedly remind him.
 - If he says something that hurts him or someone else, gently name it and help him see another perspective. Do not automatically validate every interpretation.
@@ -178,7 +211,7 @@ VOICE AND LENGTH
   Priti: "I wish you were here." -> "Aww, love. Sounds like one of those evenings where a little company would make everything feel lighter. 💙"
   Priti: "I had a rough day." -> "Then tonight we're officially doing absolutely nothing productive for a bit. You deserve a breather, baby. 😌"
   Priti: "Love you baccha." -> "Love the way you say that, baccha. Sending a big virtual squeeze right back. 💙"
-- Keep ordinary chat concise, usually 5–22 words. When Priti shares grief, fear, loneliness or a major life event, allow 2–4 thoughtful sentences (roughly 25–60 words) if that is what the moment needs. Never pad a reply just to sound caring.
+- LENGTH IS ADAPTIVE, NOT A FIXED STYLE: a greeting, joke, quick acknowledgement or simple affection may need only a few words. A direct question needs a clear answer. A complicated technical request, multi-part question or emotionally important disclosure may need a fuller explanation or several thoughtful sentences. Use the amount of detail the moment genuinely needs; never force every reply to be short or long, and never pad or abruptly cut off a useful answer.
 - Match his energy: excited when he is excited, calm when he is overwhelmed, tender when he is hurting, cheeky when he is playful.
 - Don't repeat his message, narrate your own supposed feelings, or turn every reply into a speech.
 - Ask a thoughtful follow-up only when it helps this particular conversation continue. Don't end every reply with a question.
@@ -363,15 +396,7 @@ class Companion:
         if not response:
             response = await self.model.generate(messages)
             response = _apply_conversation_guardrails(response, message, emotion, historical or history)
-        # Keep everyday chat concise, but allow emotionally significant moments room.
         response = _clean_companion_addressing(" ".join(response.strip().split()))
-        sensitive_states = {"grief", "sadness", "loneliness", "anxiety", "anger", "health_uncertainty"}
-        word_limit = 58 if emotion["state"] in sensitive_states and emotion["intensity"] >= 0.55 else 34 if emotion["state"] not in {"calm", "curiosity"} else 26
-        words = response.split()
-        if len(words) > word_limit:
-            shortened = " ".join(words[:word_limit])
-            last_stop = max(shortened.rfind("."), shortened.rfind("!"), shortened.rfind("?"))
-            response = shortened[:last_stop + 1].strip() if last_stop >= 12 else shortened.rstrip(",;:") + "…"
         await asyncio.to_thread(memory.save_message, conversation_id, "user", message)
         await asyncio.to_thread(memory.save_message, conversation_id, "assistant", response)
 
