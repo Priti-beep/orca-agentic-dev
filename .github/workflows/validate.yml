@@ -1,7 +1,7 @@
 name: ORCA starter validation
 on:
   push:
-    branches: [main, 'feature/local-orca-runtime']
+    branches: [main, feature/emotional-intelligence-v2]
   pull_request:
     branches: [main, feature/emotional-intelligence-v2]
 permissions:
