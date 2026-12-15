@@ -1,6 +1,7 @@
 import unittest
 
 from app.emotion_engine import EmotionEngine
+from app.companion import _clean_companion_addressing
 
 
 class EmotionEngineTests(unittest.TestCase):
@@ -42,6 +43,12 @@ class EmotionEngineTests(unittest.TestCase):
     def test_user_clarification_is_accepted(self):
         result = self.engine.analyze("test", "Nah, just had a rough day")
         self.assertEqual(result["conversation_move"], "accept_and_follow")
+
+    def test_addressing_cleanup_removes_name_and_greeting(self):
+        self.assertEqual(
+            _clean_companion_addressing("Oh Priti, that sounds exhausting."),
+            "that sounds exhausting."
+        )
 
 
 if __name__ == "__main__":
