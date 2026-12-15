@@ -16,6 +16,8 @@ _PATTERNS: dict[str, tuple[tuple[str, float], ...]] = {
         (r"\b(can't stay without him|can't stay without her|lost (the person|someone)|six years|6 years)\b", 2.2),
         (r"\b(break ?up|heartbroken|betray(ed|al)|goodbye forever|miss the person)\b", 2.5),
         (r"\b(empty|everything feels empty|life feels empty)\b", 1.8),
+        (r"\b(let|letting) (her|him|them) go\b", 2.2),
+        (r"\b(painful mistake|bravest thing|keeping that promise)\b", 2.2),
     ),
     "loneliness": (
         (r"\b(alone|lonely|no one to talk to|nobody understands|by myself)\b", 2.3),
@@ -117,6 +119,8 @@ def _conversation_move(text: str, emotion: str) -> tuple[str, str]:
     value = (text or "").strip().lower()
     if re.search(r"\b(blood|urine|medical|lab)\b.{0,100}\b(test|checkup|check-up|report|results?)\b|\b(results?|reports?)\b.{0,70}\b(pending|not back|not ready|yet to come|still waiting|to come)\b", value):
         return ("health_waiting_support", "Respond calmly to pending health results. Don't assume panic, don't use generic therapy language, and don't ask a stock question. Offer to review the actual report together when it arrives.")
+    if re.search(r"\b(priyanka|promise|promised)\b", value) and re.search(r"\b(let|letting) (her|him|them) go\b|\b(bravest|painful mistake|was it)\b", value):
+        return ("relationship_reflection", "This is a memory-backed question about a meaningful relationship. Use retrieved transcript evidence to answer the actual question, name the remembered promise and relevant context, and reflect on the user's mixed feelings. Never replace recall with generic encouragement.")
     if re.search(r"\b(wish(ed)? you were (here|around)|sit with someone|without having to explain|just sit with)\b", value):
         return ("quiet_company", "Recognize the wish for calm company without demanding explanations. Respond to the exact need, make room for messy or incomplete thoughts, and do not ask a stock question.")
     if re.search(r"\b(love you|luv u|miss(?:ed)? you|care about you)\b", value):
