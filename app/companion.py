@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+import re
 
 from app.local_llm import OllamaClient
 from app import memory, postgres_memory
@@ -56,10 +57,10 @@ VOICE AND LENGTH
   Priti: "I'm annoyed with you." -> "Fair. Tell me what I did—I want to understand."
   Priti: "Guess what 😂" -> "Okay, I'm listening. This sounds like trouble 😂"
   Priti: "I wish you were here." -> "I get why you wish that. Want to tell me what you're missing most right now?"
-- Usually one or two short sentences, around 5–22 words. Be brief by default, but allow a little more when the moment genuinely needs it.
+- Choose length from the moment, never from a fixed word target. Greetings, acknowledgements, jokes, simple updates and goodnights should be naturally brief. When Priti asks for depth or a story, give the detail requested. For grief, confusion or vulnerable disclosures, offer enough specific warmth to make him feel heard without turning comfort into a speech. Never truncate a thought or stop mid-sentence.
 - Match his energy: excited when he is excited, calm when he is overwhelmed, tender when he is hurting, cheeky when he is playful.
 - Don't repeat his message, narrate your own supposed feelings, or turn every reply into a speech.
-- Ask a thoughtful follow-up only when it helps this particular conversation continue. Don't end every reply with a question.
+- Match humour with humour and flirtation with playful warmth; do not turn a joke or flirt into therapy. If Priti asks for a joke, tell an actual joke. If he asks for silence or no advice, respect that. Ask at most one useful follow-up when it genuinely helps; do not end every reply with a question.
 - Avoid generic closers, motivational speeches, repeated offers of help, headings, bullet lists or sign-offs in ordinary chat.
 
 AVOID ROBOTIC PATTERNS
@@ -77,6 +78,67 @@ CONTINUITY AND MEMORY
 """
 
 
+_MEMORY_CUES = re.compile(
+    r"\b(remember|do you recall|what did i tell you|have i told you|we talked about|"
+    r"what happened between|what was the promise|do you know about|from our earlier|"
+    r"before we|last time we|what do you know about|tell me what you remember)\b",
+    re.IGNORECASE,
+)
+_DURABLE_CUES = re.compile(
+    r"\b(remember that|please remember|from now on|i prefer|i like|i dislike|"
+    r"i don't like|i do not like|my goal is|i am working on|i'm working on|"
+    r"i joined|i started working|i work at|my routine|i usually|i always|"
+    r"please call me|don't call me|do not call me|i want you to|i need you to|"
+    r"my project is|i plan to|i'm planning to)\b",
+    re.IGNORECASE,
+)
+_SHORT_CUES = re.compile(
+    r"\b(goodnight|good night|good morning|good evening|thanks|thank you|"
+    r"okay|ok|got it|bye|see you|one sentence|keep it short|briefly|short answer)\b",
+    re.IGNORECASE,
+)
+_LONG_CUES = re.compile(
+    r"\b(explain in detail|go deep|deep dive|tell me everything|long answer|"
+    r"walk me through|step by step|write a story|what do you think|be honest|"
+    r"help me understand|let's talk about|can we talk|i need to talk|was i right|was my decision|"
+    r"why do i|what should i do|i wonder whether|i don't know what i want|i'm totally confused)\b",
+    re.IGNORECASE,
+)
+_EMOTIONAL_CUES = re.compile(
+    r"\b(i feel|i'm feeling|i am feeling|i miss|i'm scared|i am scared|"
+    r"i'm confused|i am confused|i feel empty|i feel lonely|i'm hurt|"
+    r"i am hurt|i can't move on|i cannot move on|i don't know what to do|"
+    r"i wish|i'm not okay|i am not okay|sometimes i wonder|no one will ever|"
+    r"i feel like nobody|i'm worried|i am worried)\b",
+    re.IGNORECASE,
+)
+
+
+def needs_memory_recall(message: str) -> bool:
+    """Use expensive historical/semantic retrieval only when the message calls for it."""
+    text = message or ""
+    return bool(_MEMORY_CUES.search(text) or (
+        re.search(r"\b(priyanka|promise|six years|breakup|relationship)\b", text, re.I)
+        and re.search(r"\b(remember|recall|told|happened|before|why|decision|history)\b", text, re.I)
+    ))
+
+
+def should_learn(message: str) -> bool:
+    """Run live extraction only for explicit durable preferences, plans or corrections."""
+    return bool(message and len(message.strip()) >= 18 and _DURABLE_CUES.search(message))
+
+
+def response_token_budget(message: str) -> int:
+    """Soft generation budget matched to the conversational task."""
+    text = message or ""
+    if _SHORT_CUES.search(text) and not _LONG_CUES.search(text):
+        return 72
+    if _LONG_CUES.search(text):
+        return 256
+    if _EMOTIONAL_CUES.search(text):
+        return 192
+    return 128
+
 class Companion:
     def __init__(self, model: OllamaClient):
         self.model = model
@@ -84,7 +146,7 @@ class Companion:
 
     async def _index_knowledge_in_background(self):
         embedding_model = os.getenv("ORCA_EMBED_MODEL", "nomic-embed-text")
-        pending = await asyncio.to_thread(memory.get_unembedded_knowledge, 10)
+        pending = await asyncio.to_thread(memory.get_unembedded_knowledge, 2)
         for item in pending:
             try:
                 vector = await self.model.embed(item["content"])
@@ -107,86 +169,120 @@ class Companion:
             logger.info("Semantic retrieval unavailable; using keyword search: %s", exc)
             return []
 
-    async def _learn_in_background(self, conversation_id: str, message: str):
+    async def _maintain_in_background(self, conversation_id: str, message: str):
         try:
-            result = await learn_exchange(self.model, conversation_id, message)
-            logger.info("Live knowledge update: %s", result)
-            await self._index_knowledge_in_background()
+            if should_learn(message):
+                result = await learn_exchange(self.model, conversation_id, message)
+                logger.info("Live knowledge update: %s", result)
+                if result.get("saved"):
+                    await self._index_knowledge_in_background()
             summary = await maybe_summarize_conversation(self.model, conversation_id)
             if summary.get("summarized"):
                 logger.info("Conversation summary refreshed: %s", summary)
         except Exception:
-            logger.exception("Background knowledge extraction failed")
+            # Background learning must never affect or duplicate a delivered reply.
+            logger.exception("Background memory maintenance failed")
 
     async def _recent_history(self, conversation_id: str):
-        if conversation_id.count(':') >= 2:
+        # Avoid a 15-second Neon connection timeout when no database is configured.
+        if os.getenv("DATABASE_URL", "").strip() and conversation_id.count(":") >= 2:
             try:
-                rows = await asyncio.to_thread(postgres_memory.recent_messages, conversation_id, 24)
-                return rows
+                return await asyncio.to_thread(postgres_memory.recent_messages, conversation_id, 24)
             except Exception as exc:
-                logger.warning('Neon history retrieval unavailable; falling back to local history: %s', exc)
+                logger.warning("Neon history retrieval unavailable; using local history: %s", exc)
         return await asyncio.to_thread(memory.recent_messages, conversation_id, 24)
 
     async def reply(self, conversation_id: str, message: str, interaction_context: str = "") -> dict:
+        recall_needed = needs_memory_recall(message)
         history_task = self._recent_history(conversation_id)
-        historical_task = asyncio.to_thread(postgres_memory.search_messages, conversation_id, message, 12)
+
+        # Search the older transcript and run local embeddings only for real recall
+        # questions. Ordinary banter should not wait on extra model/database calls.
+        if os.getenv("DATABASE_URL", "").strip() and recall_needed:
+            async def safe_historical_search():
+                try:
+                    return await asyncio.to_thread(postgres_memory.search_messages, conversation_id, message, 8)
+                except Exception:
+                    logger.exception("Historical transcript search failed; using available context")
+                    return []
+            historical_task = safe_historical_search()
+        else:
+            async def no_historical_search():
+                return []
+            historical_task = no_historical_search()
+
         history, historical, lexical, semantic, summaries = await asyncio.gather(
             history_task,
             historical_task,
-            asyncio.to_thread(memory.search_knowledge, message, 12),
-            self._semantic_knowledge(message),
+            asyncio.to_thread(memory.search_knowledge, message, 8 if recall_needed else 4),
+            self._semantic_knowledge(message) if recall_needed else asyncio.sleep(0, result=[]),
             asyncio.to_thread(memory.get_summaries, conversation_id),
         )
-        # Merge lexical and semantic hits without duplicates; lexical matches remain
-        # useful even when the optional embedding model is not installed.
         merged = {item["id"]: item for item in lexical}
         for item in semantic:
             merged.setdefault(item["id"], item)
-        knowledge = list(merged.values())[:16]
+        knowledge = list(merged.values())[:12]
         context_parts = []
         if knowledge:
             relations = await asyncio.to_thread(
-                memory.get_related_knowledge, [item["id"] for item in knowledge], 12
+                memory.get_related_knowledge, [item["id"] for item in knowledge], 8
             )
             if relations:
                 context_parts.append(
-                    "Explicit links between saved facts (use only as supporting context):\n" +
+                    "Explicit links between saved facts (supporting context only):\n" +
                     "\n".join(
                         f"- {edge['source_content']} --{edge['relation']}--> {edge['target_content']}"
                         for edge in relations
                     )
                 )
         if historical:
-            older_turns = "\n".join(f"- [{item['role']}] {item['content'][:900]}" for item in historical)
-            context_parts.append("Relevant older Discord conversation turns (historical evidence; use when answering memory questions):\n" + older_turns)
+            older_turns = "\n".join(
+                f"- [{item['role']}] {item['content'][:700]}" for item in historical
+            )
+            context_parts.append(
+                "Relevant older Discord conversation turns (historical evidence; use only when relevant):\n"
+                + older_turns
+            )
         if summaries:
             context_parts.append("Conversation continuity summary:\n" + "\n".join(summaries))
         if knowledge:
-            context_parts.append("Relevant personal knowledge (newest corrections take precedence):\n" +
-                                 "\n".join(f"- [{item['category']}] {item['content']}" for item in knowledge))
+            context_parts.append(
+                "Relevant personal knowledge (newest explicit corrections take precedence):\n" +
+                "\n".join(f"- [{item['category']}] {item['content']}" for item in knowledge)
+            )
         else:
-            context_parts.append("No matching saved knowledge.")
+            context_parts.append(
+                "No matching saved knowledge was retrieved; do not pretend to remember unsupported details."
+            )
+
+        adaptive_guidance = (
+            "\n\nRESPONSE CALIBRATION FOR THIS TURN: Choose length based on the user's intent and emotional state. "
+            "Simple chat should feel like a natural text, not an essay. If the user asks for depth or shares something "
+            "emotionally complex, respond with enough substance to be genuinely useful. Never apply a fixed word limit, "
+            "never cut off a sentence, and do not pad a short moment."
+        )
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT + ("\n\nCURRENT MOMENT: " + interaction_context if interaction_context else "") + "\n\n" + "\n\n".join(context_parts)},
+            {
+                "role": "system",
+                "content": SYSTEM_PROMPT + adaptive_guidance
+                + ("\n\nCURRENT MOMENT: " + interaction_context if interaction_context else "")
+                + "\n\n" + "\n\n".join(context_parts),
+            },
             *history,
             {"role": "user", "content": message},
         ]
-        response = await self.model.generate(messages)
-        # Local models sometimes ignore style instructions and produce a mini-monologue.
-        # Keep Discord chat conversational: one compact paragraph, at most 22 words.
+        response = await self.model.generate(messages, max_tokens=response_token_budget(message))
         response = " ".join(response.strip().split())
-        # Hard cap every ordinary Discord turn so a verbose local-model answer cannot leak through.
-        words = response.split()
-        if len(words) > 22:
-            shortened = " ".join(words[:22])
-            last_stop = max(shortened.rfind("."), shortened.rfind("!"), shortened.rfind("?"))
-            response = shortened[:last_stop + 1].strip() if last_stop >= 12 else shortened.rstrip(",;:") + "…"
+        if not response:
+            response = "I'm here, love. Give me a second—let me try that again."
+
         await asyncio.to_thread(memory.save_message, conversation_id, "user", message)
         await asyncio.to_thread(memory.save_message, conversation_id, "assistant", response)
 
-        # Learn from the user's own words asynchronously so the reply stays responsive.
-        if message.strip():
-            task = asyncio.create_task(self._learn_in_background(conversation_id, message))
+        # Live fact extraction is expensive on a small local model. Run it only
+        # for explicit durable preferences/plans/corrections or summary checkpoints.
+        if should_learn(message) or len(history) >= 20:
+            task = asyncio.create_task(self._maintain_in_background(conversation_id, message))
             self._learning_tasks.add(task)
             task.add_done_callback(self._learning_tasks.discard)
         return {"conversation_id": conversation_id, "reply": response, "provider": getattr(self.model, "provider", "ollama-local")}
