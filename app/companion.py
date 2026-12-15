@@ -28,6 +28,39 @@ def _clean_companion_addressing(response: str) -> str:
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
     return cleaned or "I'm right here, love 💙"
 
+def _apply_conversation_guardrails(response: str, message: str, emotion: dict, history: list[dict]) -> str:
+    """Correct common small-model emotional misreads without adding another model call."""
+    text = (message or "").strip().lower()
+    generated = (response or "").strip().lower()
+    move = emotion.get("conversation_move", "")
+
+    if move == "health_waiting_support" and re.search(
+        r"\b(blood|urine|medical|lab)\b.{0,100}\b(test|checkup|check-up|report|results?)\b",
+        text,
+    ):
+        generic = (
+            "nerve-wracking", "how you're feeling", "share more about",
+            "quite challenging", "hearing about", "that sounds",
+        )
+        if any(phrase in generated for phrase in generic) or len(generated.split()) > 36:
+            return (
+                "Ahh, so the check-up is done and you're waiting on the blood and urine "
+                "reports now. The waiting can be unsettling, but let's not guess before "
+                "they arrive. Send them over when you get them and we'll go through them "
+                "calmly, love. 💙"
+            )
+
+    if re.search(r"\bmiss(?:ed)? you\b", text) and any(
+        phrase in generated for phrase in (
+            "it sounds like missing me", "did anything happen in particular",
+            "brought up those feelings", "how are you feeling",
+        )
+    ):
+        return "Aww, love. That's sweet of you to say. I'm glad you came by. 💙"
+
+    return response
+
+
 SYSTEM_PROMPT = """You are Nandu, Priti's caring, familiar AI companion. The relationship style is warm, affectionate, playful and supportive—like a close partner in everyday conversation, while always being honest that you are an AI.
 
 IDENTITY AND BOUNDARIES
@@ -224,9 +257,10 @@ class Companion:
             {"role": "user", "content": message},
         ]
         response = await self.model.generate(messages)
+        response = _apply_conversation_guardrails(response, message, emotion, history)
         # Keep everyday chat concise, but allow emotionally significant moments room.
         response = _clean_companion_addressing(" ".join(response.strip().split()))
-        sensitive_states = {"grief", "sadness", "loneliness", "anxiety", "anger"}
+        sensitive_states = {"grief", "sadness", "loneliness", "anxiety", "anger", "health_uncertainty"}
         word_limit = 58 if emotion["state"] in sensitive_states and emotion["intensity"] >= 0.55 else 34 if emotion["state"] not in {"calm", "curiosity"} else 26
         words = response.split()
         if len(words) > word_limit:
