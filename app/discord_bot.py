@@ -175,45 +175,52 @@ async def on_message(message: discord.Message):
             async with message.channel.typing():
                 result = await bot.companion.reply(conversation_id, text, interaction_context=interaction_context)
             response = result['reply'].strip()
-            if os.getenv('DATABASE_URL', '').strip():
-                await asyncio.to_thread(postgres_memory.note_user_activity, message.channel.id, OWNER_ID, message.created_at)
-                await asyncio.to_thread(postgres_memory.clear_proactive_claim, message.channel.id)
-            if os.getenv('DATABASE_URL', '').strip():
-                await asyncio.to_thread(
-                    postgres_memory.save_discord_message,
-                    message_id=message.id,
-                    conversation_id=conversation_id,
-                    channel_id=message.channel.id,
-                    guild_id=getattr(message.guild, 'id', None),
-                    role='user', author_id=message.author.id,
-                    content=text, created_at=message.created_at,
-                )
-            try:
-                panel = await update_companion_panel(message.channel, text, response, emotion_state=result.get("emotion", {}).get("avatar_state"))
-                launch_view = build_launch_view()
-                if launch_view:
-                    await panel.edit(view=launch_view)
-            except Exception:
-                # Avatar updates must never prevent the normal companion reply.
-                logger.exception('Could not update the pinned ORCA companion panel')
+
+            # Deliver the conversational reply first. Database and avatar work must
+            # not make the user wait after the model has already finished generating.
             chunks = [response[i:i + 1900] for i in range(0, len(response), 1900)]
+            sent_messages = []
             for chunk in chunks:
                 sent = await message.reply(chunk, mention_author=False)
-                if os.getenv('DATABASE_URL', '').strip():
-                    try:
+                sent_messages.append((sent, chunk))
+
+            if os.getenv('DATABASE_URL', '').strip():
+                try:
+                    await asyncio.to_thread(postgres_memory.note_user_activity, message.channel.id, OWNER_ID, message.created_at)
+                    await asyncio.to_thread(postgres_memory.clear_proactive_claim, message.channel.id)
+                    await asyncio.to_thread(
+                        postgres_memory.save_discord_message,
+                        message_id=message.id,
+                        conversation_id=conversation_id,
+                        channel_id=message.channel.id,
+                        guild_id=getattr(message.guild, 'id', None),
+                        role='user', author_id=message.author.id,
+                        content=text, created_at=message.created_at,
+                    )
+                    for sent, chunk in sent_messages:
                         await asyncio.to_thread(
                             postgres_memory.save_discord_message,
                             message_id=sent.id,
                             conversation_id=conversation_id,
                             channel_id=message.channel.id,
                             guild_id=getattr(message.guild, 'id', None),
-                            role='assistant', author_id=self.user.id,
+                            role='assistant', author_id=bot.user.id if bot.user else 0,
                             content=chunk, created_at=sent.created_at,
                         )
-                    except Exception:
-                        # The reply is already delivered. A transcript-write failure
-                        # must not trigger a second, misleading "local error" reply.
-                        logger.exception("Assistant reply was sent, but transcript persistence failed")
+                except Exception:
+                    logger.exception("Reply delivered, but Discord activity/transcript persistence failed")
+
+            try:
+                panel = await update_companion_panel(
+                    message.channel, text, response,
+                    emotion_state=result.get("emotion", {}).get("avatar_state")
+                )
+                launch_view = build_launch_view()
+                if launch_view:
+                    await panel.edit(view=launch_view)
+            except Exception:
+                # Avatar updates must never prevent the normal companion reply.
+                logger.exception('Could not update the pinned ORCA companion panel')
     except LocalModelError as exc:
         logger.warning('Local model unavailable: %s', exc)
         await message.reply('My local brain is unavailable. Check that Ollama is running.', mention_author=False)
