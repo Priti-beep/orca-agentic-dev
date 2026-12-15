@@ -22,7 +22,7 @@ class OllamaClient:
             "messages": messages,
             "stream": False,
             "keep_alive": -1,
-            "options": {"temperature": min(temperature, 0.84), "num_predict": token_budget, "num_ctx": int(os.getenv("ORCA_CONTEXT_TOKENS", "4096")), "repeat_penalty": 1.12, "top_p": 0.92},
+            "options": {"temperature": min(temperature, 0.84), "num_predict": (max_tokens if max_tokens is not None else int(os.getenv("ORCA_MAX_TOKENS", "160"))), "num_ctx": int(os.getenv("ORCA_CONTEXT_TOKENS", "4096")), "repeat_penalty": 1.12, "top_p": 0.92},
         }
         try:
             response = await self._client.post(f"{self.base_url}/api/chat", json=payload)
