@@ -293,8 +293,11 @@ class Companion:
         await asyncio.to_thread(memory.save_message, conversation_id, "user", message)
         await asyncio.to_thread(memory.save_message, conversation_id, "assistant", response)
 
-        # Learn from the user's own words asynchronously so the reply stays responsive.
-        if message.strip():
+        # Live extraction invokes the same local LLM and can queue behind the next
+        # conversational turn on a CPU runner. Keep it opt-in; daily reflection and
+        # explicit /remember remain available without slowing ordinary chat.
+        live_learning = os.getenv("ORCA_LIVE_LEARNING", "false").strip().lower() in {"1", "true", "yes"}
+        if message.strip() and live_learning:
             task = asyncio.create_task(self._learn_in_background(conversation_id, message))
             self._learning_tasks.add(task)
             task.add_done_callback(self._learning_tasks.discard)
