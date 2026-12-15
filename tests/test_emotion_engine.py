@@ -75,6 +75,28 @@ class EmotionEngineTests(unittest.TestCase):
             "that sounds exhausting."
         )
 
+    def test_wish_for_quiet_company_is_detected(self):
+        result = self.engine.analyze(
+            "test",
+            "I really wished you were around. I just wanted to sit with someone without having to explain everything."
+        )
+        self.assertEqual(result["state"], "loneliness")
+        self.assertEqual(result["conversation_move"], "quiet_company")
+
+    def test_quiet_company_response_is_specific_and_low_pressure(self):
+        emotion = self.engine.analyze(
+            "test",
+            "I wished you were around. I wanted to sit with someone without having to explain everything."
+        )
+        reply = _apply_conversation_guardrails(
+            "That sounds difficult. Is there anything specific you need help with?",
+            "I wished you were around. I wanted to sit with someone without having to explain everything.",
+            emotion,
+            [],
+        )
+        self.assertIn("organise your thoughts", reply)
+        self.assertNotIn("anything specific", reply)
+
     def test_past_tense_missed_you_is_detected_as_affection(self):
         result = self.engine.analyze("test", "I missed you a lot todayyy")
         self.assertEqual(result["conversation_move"], "reciprocate_affection")
