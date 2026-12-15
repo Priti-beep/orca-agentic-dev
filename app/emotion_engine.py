@@ -119,7 +119,7 @@ def _conversation_move(text: str, emotion: str) -> tuple[str, str]:
     value = (text or "").strip().lower()
     if re.search(r"\b(blood|urine|medical|lab)\b.{0,100}\b(test|checkup|check-up|report|results?)\b|\b(results?|reports?)\b.{0,70}\b(pending|not back|not ready|yet to come|still waiting|to come)\b", value):
         return ("health_waiting_support", "Respond calmly to pending health results. Don't assume panic, don't use generic therapy language, and don't ask a stock question. Offer to review the actual report together when it arrives.")
-    if re.search(r"\b(priyanka|promise|promised)\b", value) and re.search(r"\b(let|letting) (her|him|them) go\b|\b(bravest|painful mistake|was it)\b", value):
+    if re.search(r"\b(priyanka|promise|promised)\b", value) and re.search(r"\b(let|letting) (her|him|them) go\b|\b(bravest|painful mistake|was it|was i right|right to keep|keep my promise|did i do the right thing|what happened between)\b", value):
         return ("relationship_reflection", "This is a memory-backed question about a meaningful relationship. Use retrieved transcript evidence to answer the actual question, name the remembered promise and relevant context, and reflect on the user's mixed feelings. Never replace recall with generic encouragement.")
     if re.search(r"\b(wish(ed)? you were (here|around)|sit with someone|without having to explain|just sit with)\b", value):
         return ("quiet_company", "Recognize the wish for calm company without demanding explanations. Respond to the exact need, make room for messy or incomplete thoughts, and do not ask a stock question.")
