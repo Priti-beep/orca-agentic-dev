@@ -1,23 +1,40 @@
 name: ORCA starter validation
+
 on:
   push:
     branches: [main, feature/emotional-intelligence-v2]
   pull_request:
     branches: [main, feature/emotional-intelligence-v2]
+
 permissions:
   contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Check out the current ORCA companion build
+        uses: actions/checkout@v4
+        with:
+          ref: feature/emotional-intelligence-v2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -r requirements.txt
-      - run: python -m compileall -q app
-      - run: python -m unittest discover -s tests -v
-      - run: python -c "from app.main import app; print(app.title)"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compile application and tests
+        run: python -m compileall -q app tests
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify FastAPI application import
+        run: python -c "from app.main import app; print(app.title)"
+
       - name: Check portal JavaScript syntax
         run: |
           python -c "from pathlib import Path; import re; html=Path('portal/index.html').read_text(); match=re.search(r'<script>(.*?)</script>', html, re.S); assert match, 'No portal script found'; Path('/tmp/orca-portal.js').write_text(match.group(1))"
