@@ -103,7 +103,7 @@ def search_messages(conversation_id, query, limit=12):
     clauses = " OR ".join("LOWER(content) LIKE %s" for _ in terms)
     score = " + ".join("CASE WHEN LOWER(content) LIKE %s THEN 1 ELSE 0 END" for _ in terms)
     like_terms = [f"%{term}%" for term in terms]
-    params = [conversation_id] + like_terms + like_terms + [int(limit)]
+    params = like_terms + [conversation_id] + like_terms + [int(limit)]
     with _connect() as db:
         rows = db.execute(f"""
             SELECT role, content, created_at, ({score}) AS relevance
