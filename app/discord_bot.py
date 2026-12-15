@@ -23,6 +23,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 logger = logging.getLogger("orca.discord")
+logger.info("ORCA build identity: branch=%s commit=%s", os.getenv("ORCA_BUILD_BRANCH", "unknown"), os.getenv("ORCA_BUILD_COMMIT", "unknown"))
 
 TOKEN = os.getenv("DISCORD_BOT_TOKEN", "").strip()
 OWNER_ID = int(os.getenv("ORCA_DISCORD_OWNER_ID", "0") or "0")
