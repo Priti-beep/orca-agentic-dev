@@ -213,12 +213,12 @@ class EmotionEngine:
         has_promise_context = (
             "priyanka" in history_text
             and "promise" in history_text
-            and re.search(r"\\b(let|letting) (her|him|them) go\\b", history_text)
+            and re.search(r"\b(let|letting) (her|him|them) go\b", history_text)
         )
         if has_promise_context:
             if re.search(
-                r"\\b(was (?:my )?(?:that )?decision right or wrong|right or wrong|"
-                r"was i right|did i do the right thing)\\b",
+                r"\b(was (?:my )?(?:that )?decision right or wrong|right or wrong|"
+                r"was i right|did i do the right thing)\b",
                 text,
             ):
                 conversation_move = "relationship_reflection"
@@ -228,8 +228,8 @@ class EmotionEngine:
                     "do not retreat into vague statements about how personal the decision was."
                 )
             elif re.search(
-                r"\\b(move on|she shows up|she keeps showing up|"
-                r"don't know what i want|do not know what i want|totally confused)\\b",
+                r"\b(move on|she shows up|she keeps showing up|"
+                r"don't know what i want|do not know what i want|totally confused)\b",
                 text,
             ):
                 conversation_move = "relationship_ambivalence"
