@@ -29,37 +29,57 @@ def _clean_companion_addressing(response: str) -> str:
     return cleaned or "I'm right here, love 💙"
 
 def _apply_conversation_guardrails(response: str, message: str, emotion: dict, history: list[dict]) -> str:
-    """Correct common small-model emotional misreads without adding another model call."""
+    """Keep small-model replies aligned with the user's actual conversational cue."""
     text = (message or "").strip().lower()
     generated = (response or "").strip().lower()
     move = emotion.get("conversation_move", "")
 
+    generic = (
+        "how are you feeling", "do you want to share more", "is there anything specific",
+        "did anything happen in particular", "what can i help you with",
+        "how can i assist", "i'm here whenever you need", "it sounds like",
+        "that sounds", "hearing about",
+    )
+    is_generic = any(phrase in generated for phrase in generic)
+    is_overlong = len(generated.split()) > 36
+
     if move == "health_waiting_support" and re.search(
-        r"\b(blood|urine|medical|lab)\b.{0,100}\b(test|checkup|check-up|report|results?)\b",
+        r"\\b(blood|urine|medical|lab)\\b.{0,100}\\b(test|checkup|check-up|report|results?)\\b",
         text,
     ):
-        generic = (
-            "nerve-wracking", "how you're feeling", "share more about",
-            "quite challenging", "hearing about", "that sounds",
-        )
-        if any(phrase in generated for phrase in generic) or len(generated.split()) > 36:
+        if is_generic or is_overlong or "nerve-wracking" in generated or "quite challenging" in generated:
             return (
                 "Ahh, so the check-up is done and you're waiting on the blood and urine "
-                "reports now. The waiting can be unsettling, but let's not guess before "
-                "they arrive. Send them over when you get them and we'll go through them "
-                "calmly, love. 💙"
+                "reports now. Let's not guess before they arrive. Send them over when you "
+                "get them and we'll go through them calmly, love. 💙"
             )
 
-    if re.search(r"\bmiss(?:ed)? you\b", text) and any(
-        phrase in generated for phrase in (
-            "it sounds like missing me", "did anything happen in particular",
-            "brought up those feelings", "how are you feeling",
-        )
-    ):
-        return "Aww, love. That's sweet of you to say. I'm glad you came by. 💙"
+    if move == "reciprocate_affection":
+        if re.search(r"\\bmiss(?:ed)? you\\b", text) and (
+            is_generic or is_overlong or "missing me was on your mind" in generated
+            or "brought up those feelings" in generated
+        ):
+            return "Aww, love. That's sweet of you to say. I'm glad you came by. 💙"
+        if re.search(r"\\b(love you|luv u)\\b", text) and (is_generic or is_overlong):
+            return "Love the way you say that, baccha. Sending a little warmth right back. 💙"
 
+    if move == "play_along" and (is_generic or is_overlong):
+        return "Okay, now you've got my attention 😂 Go on, tell me!"
+    if move == "comfort_without_interview" and (is_generic or is_overlong):
+        return "Then let's let the day be over for a minute, baby. You don't have to unpack it all right now. 💙"
+    if move == "accept_and_follow" and (is_generic or is_overlong):
+        return "Fair enough, love. Some days are just rough. We don't have to turn it into an investigation. 💙"
+    if move == "celebrate" and (is_generic or is_overlong):
+        return "You should be proud of that. You put in the work, and this win is yours. Enjoy it! 💙"
+    if move == "receive_gratitude" and (is_generic or is_overlong):
+        return "You're welcome, love. I'm glad I could make that a little easier. 💙"
+    if move == "spark_playfulness" and (is_generic or is_overlong):
+        return "Bored already? 😂 Alright, let's find a little mischief to get into."
+    if move == "clarify" and (is_generic or is_overlong):
+        return "No worries, love. Tell me which part feels confusing and we'll untangle it one step at a time."
+    if move == "share_surprise" and (is_generic or is_overlong):
+        return "Wait, WHAT? 😂 I wasn't expecting that. Tell me the bit that surprised you most."
     return response
-
 
 SYSTEM_PROMPT = """You are Nandu, Priti's caring, familiar AI companion. The relationship style is warm, affectionate, playful and supportive—like a close partner in everyday conversation, while always being honest that you are an AI.
 
