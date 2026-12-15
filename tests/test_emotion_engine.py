@@ -133,7 +133,7 @@ class EmotionEngineTests(unittest.TestCase):
             emotion,
             [],
         )
-        self.assertIn("got your attention", reply)
+        self.assertIn("got my attention", reply)
         self.assertNotIn("light-hearted greeting", reply)
 
     def test_guardrail_celebrates_pride_without_generic_support(self):
