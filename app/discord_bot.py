@@ -165,7 +165,7 @@ async def on_message(message: discord.Message):
     conversation_id = f'discord:{OWNER_ID}:{message.channel.id}'
     # A user can message immediately after /start while on_ready is still importing
     # Discord history. Gate explicit memory questions on that one-time import.
-    if re.search(r"\\b(do you remember|remember when|what did i tell you|the promise|about [\\w-]+|what happened between)\\b", text, re.IGNORECASE):
+    if re.search(r"\b(do you remember|remember when|what did i tell you|the promise|about [\w-]+|what happened between)\b", text, re.IGNORECASE):
         try:
             await bot.ensure_history_imported(message.channel)
         except Exception:
