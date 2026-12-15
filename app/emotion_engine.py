@@ -96,7 +96,7 @@ def _conversation_move(text: str, emotion: str) -> tuple[str, str]:
         return ("play_along", "Show curiosity or playfulness. Invite the reveal naturally; do not classify the user's mood.")
     if re.search(r"\b(just|nah|no|nope),?\s+(had|having|feel|felt|am|was|wanted)", value):
         return ("accept_and_follow", "Accept the clarification. Do not ask again what caused the feeling; gently move with what the user actually said.")
-    if re.search(r"\b(rough day|exhausted|tiring day|long day|worn out|drained)\b", value):
+    if re.search(r"\b(rough day|exhausted|exhausting day|tiring day|long day|worn out|drained)\b", value):
         return ("comfort_without_interview", "Offer one warm, specific, low-pressure response. Do not automatically ask what happened or offer a list of help.")
     if value.endswith("?") or re.search(r"\b(what|why|when|where|who|how|can you|could you|do you)\b", value):
         return ("answer_or_explore", "Answer the actual question first. Ask a follow-up only if needed to answer well.")
