@@ -114,6 +114,38 @@ class EmotionEngineTests(unittest.TestCase):
         self.assertIn("That's sweet of you to say", reply)
         self.assertNotIn("Did anything happen", reply)
 
+    def test_guardrail_replaces_generic_rough_day_interview(self):
+        emotion = self.engine.analyze("test", "I had a really exhausting day today")
+        reply = _apply_conversation_guardrails(
+            "That sounds difficult. Is there anything specific you need help with?",
+            "I had a really exhausting day today",
+            emotion,
+            [],
+        )
+        self.assertIn("You don't have to unpack it", reply)
+        self.assertNotIn("anything specific", reply)
+
+    def test_guardrail_plays_along_instead_of_classifying_user(self):
+        emotion = self.engine.analyze("test", "Guess what 😂")
+        reply = _apply_conversation_guardrails(
+            "Hey there! Is this about something funny or a light-hearted greeting?",
+            "Guess what 😂",
+            emotion,
+            [],
+        )
+        self.assertIn("got your attention", reply)
+        self.assertNotIn("light-hearted greeting", reply)
+
+    def test_guardrail_celebrates_pride_without_generic_support(self):
+        emotion = self.engine.analyze("test", "I finally finished it, I'm proud of myself")
+        reply = _apply_conversation_guardrails(
+            "That sounds meaningful. Is there anything else you want to discuss?",
+            "I finally finished it, I'm proud of myself",
+            emotion,
+            [],
+        )
+        self.assertIn("You should be proud", reply)
+
 
 if __name__ == "__main__":
     unittest.main()
