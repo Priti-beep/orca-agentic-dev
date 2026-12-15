@@ -50,6 +50,44 @@ class EmotionEngineTests(unittest.TestCase):
         )
         self.assertEqual(result["conversation_move"], "relationship_ambivalence")
 
+    def test_right_or_wrong_followup_gets_a_direct_grounded_answer(self):
+        emotion = self.engine.analyze(
+            "test",
+            "Was my that decision right or wrong",
+            [
+                {"role": "user", "content": "Priyanka and I were together for six years. I promised that if she fell in love with someone else, I would let her go."}
+            ],
+        )
+        reply = _apply_conversation_guardrails(
+            "That sounds like a personal decision.",
+            "Was my that decision right or wrong",
+            emotion,
+            [
+                {"role": "user", "content": "Priyanka and I were together for six years. I promised that if she fell in love with someone else, I would let her go."}
+            ],
+        )
+        self.assertIn("the right thing to do", reply)
+        self.assertIn("even though it hurt", reply)
+
+    def test_relationship_ambivalence_gets_specific_comfort(self):
+        emotion = self.engine.analyze(
+            "test",
+            "I don't know what I want. Whenever I try to move on she shows up.",
+            [
+                {"role": "user", "content": "I promised Priyanka that if she fell in love with someone else, I would let her go."}
+            ],
+        )
+        reply = _apply_conversation_guardrails(
+            "Those words are incredibly heart-wrenching and beautiful.",
+            "I don't know what I want. Whenever I try to move on she shows up.",
+            emotion,
+            [
+                {"role": "user", "content": "I promised Priyanka that if she fell in love with someone else, I would let her go."}
+            ],
+        )
+        self.assertIn("back-and-forth must be exhausting", reply)
+        self.assertIn("You don't have to figure it all out tonight", reply)
+
     def test_relationship_memory_guardrail_uses_verified_details(self):
         emotion = self.engine.analyze(
             "test",
