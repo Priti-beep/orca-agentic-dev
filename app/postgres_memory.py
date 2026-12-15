@@ -144,7 +144,7 @@ async def import_channel_history(channel, owner_id, bot_id):
     import asyncio
 
     conversation_id = f"discord:{int(owner_id)}:{int(channel.id)}"
-    limit = max(1, int(os.getenv("ORCA_HISTORY_IMPORT_LIMIT", "500")))
+    limit = max(1, int(os.getenv("ORCA_HISTORY_IMPORT_LIMIT", "2000")))
     records = []
     scanned = 0
 
