@@ -70,22 +70,50 @@ def recent_messages(conversation_id, limit=24):
     return list(reversed(rows))
 
 
+_SEARCH_STOPWORDS = {
+    "about", "after", "again", "and", "are", "because", "been", "being",
+    "but", "can", "could", "did", "does", "doing", "for", "from", "had",
+    "has", "have", "her", "here", "him", "his", "how", "into", "just",
+    "let", "like", "made", "me", "more", "much", "not", "our", "she",
+    "should", "someone", "something", "that", "the", "their", "them",
+    "there", "these", "they", "this", "those", "through", "too", "was",
+    "were", "what", "when", "where", "which", "who", "why", "will",
+    "with", "would", "you", "your", "ever", "very", "really",
+}
+
+
+def extract_search_terms(query):
+    """Extract meaningful words for transcript recall; avoid common-word noise."""
+    import re
+    tokens = list(dict.fromkeys(re.findall(r"[\w-]{3,}", (query or "").lower())))
+    terms = [token for token in tokens if token not in _SEARCH_STOPWORDS]
+    # Promise wording often changes between turns; search both common forms.
+    if any(term in {"promised", "promising"} for term in terms) and "promise" not in terms:
+        terms.append("promise")
+    if "promise" in terms and "promised" not in terms:
+        terms.append("promised")
+    return terms[:10]
+
+
 def search_messages(conversation_id, query, limit=12):
     """Find older relevant turns across the imported Discord transcript."""
-    import re
-    terms = list(dict.fromkeys(re.findall(r"[\\w-]{3,}", (query or "").lower())))[:8]
+    terms = extract_search_terms(query)
     if not terms:
         return []
     clauses = " OR ".join("LOWER(content) LIKE %s" for _ in terms)
-    params = [conversation_id] + [f"%{term}%" for term in terms] + [int(limit)]
+    score = " + ".join("CASE WHEN LOWER(content) LIKE %s THEN 1 ELSE 0 END" for _ in terms)
+    like_terms = [f"%{term}%" for term in terms]
+    params = [conversation_id] + like_terms + like_terms + [int(limit)]
     with _connect() as db:
         rows = db.execute(f"""
-            SELECT role, content, created_at FROM orca_discord_messages
+            SELECT role, content, created_at, ({score}) AS relevance
+            FROM orca_discord_messages
             WHERE conversation_id=%s AND ({clauses})
-            ORDER BY created_at DESC LIMIT %s
+            ORDER BY relevance DESC, created_at DESC
+            LIMIT %s
         """, params).fetchall()
-    return list(reversed(rows))
-
+    # Put selected evidence back into chronological order for the model.
+    return sorted(rows, key=lambda row: row["created_at"])
 
 def save_discord_messages(records):
     """Persist a batch of imported Discord messages in one database round-trip."""
