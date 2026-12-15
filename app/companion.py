@@ -214,9 +214,21 @@ class Companion:
                 logger.warning('Neon history retrieval unavailable; falling back to local history: %s', exc)
         return await asyncio.to_thread(memory.recent_messages, conversation_id, 8)
 
+
+    async def _search_historical(self, conversation_id: str, message: str):
+        if conversation_id.count(':') < 2:
+            return []
+        try:
+            return await asyncio.to_thread(
+                postgres_memory.search_messages, conversation_id, message, 8
+            )
+        except Exception as exc:
+            logger.warning("Historical transcript search unavailable: %s", exc)
+            return []
+
     async def reply(self, conversation_id: str, message: str, interaction_context: str = "") -> dict:
         history_task = self._recent_history(conversation_id)
-        historical_task = asyncio.to_thread(postgres_memory.search_messages, conversation_id, message, 5)
+        historical_task = self._search_historical(conversation_id, message)
         history, historical, lexical, semantic, summaries = await asyncio.gather(
             history_task,
             historical_task,
@@ -244,9 +256,27 @@ class Companion:
                         for edge in relations
                     )
                 )
+        memory_question = bool(re.search(
+            r"\b(do you remember|remember when|what did i tell you|the promise|about priyanka|why was it)\b",
+            message,
+            flags=re.IGNORECASE,
+        ))
         if historical:
-            older_turns = "\n".join(f"- [{item['role']}] {item['content'][:500]}" for item in historical)
-            context_parts.append("Relevant older Discord conversation turns (historical evidence; use when answering memory questions):\n" + older_turns)
+            older_turns = "\n".join(
+                f"- [{item['role']}] {item['content'][:900]}" for item in historical
+            )
+            context_parts.append(
+                "RETRIEVED DISCORD TRANSCRIPT — verified historical evidence from this user's own conversation. "
+                "When the current message asks about a past event or promise, answer from these excerpts first. "
+                "State the concrete details that are actually present. Do not substitute generic empathy, "
+                "motivational advice, or invented details.\n" + older_turns
+            )
+        elif memory_question:
+            context_parts.append(
+                "MEMORY QUESTION: No matching historical transcript excerpt was retrieved. "
+                "Do not pretend to remember. Briefly say you cannot retrieve that detail right now, "
+                "then ask for one reminder rather than guessing."
+            )
         if summaries:
             context_parts.append("Conversation continuity summary:\n" + "\n".join(summaries))
         if knowledge:
@@ -271,7 +301,8 @@ class Companion:
             f"{emotion['state']} | intensity {emotion['intensity']}/1 | confidence {emotion['confidence']}/1.\n"
             f"Response guidance: {emotion['response_mode']}\n"
             f"Conversational move: {emotion['conversation_move']} — {emotion['move_guidance']}\n"
-            "Respond to the actual details. Do not mention this analysis or label the user's emotion."
+            + ("MEMORY RECALL PRIORITY: The user is asking about a past relationship event. Use retrieved transcript facts explicitly before offering reflection. If no evidence was retrieved, admit that; never bluff.\n" if memory_question else "")
+            + "Respond to the actual details. Do not mention this analysis or label the user's emotion."
             + anti_repetition
         )
         messages = [
