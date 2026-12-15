@@ -30,6 +30,26 @@ class EmotionEngineTests(unittest.TestCase):
         )
         self.assertEqual(result["conversation_move"], "relationship_reflection")
 
+    def test_short_right_or_wrong_followup_uses_relationship_history(self):
+        result = self.engine.analyze(
+            "test",
+            "Was my that decision right or wrong",
+            [
+                {"role": "user", "content": "Priyanka and I were together for six years. I promised that if she fell in love with someone else, I would let her go."}
+            ],
+        )
+        self.assertEqual(result["conversation_move"], "relationship_reflection")
+
+    def test_move_on_confusion_uses_relationship_history(self):
+        result = self.engine.analyze(
+            "test",
+            "I don't know what I want. Whenever I try to move on she shows up.",
+            [
+                {"role": "user", "content": "I promised Priyanka that if she fell in love with someone else, I would let her go."}
+            ],
+        )
+        self.assertEqual(result["conversation_move"], "relationship_ambivalence")
+
     def test_relationship_memory_guardrail_uses_verified_details(self):
         emotion = self.engine.analyze(
             "test",
