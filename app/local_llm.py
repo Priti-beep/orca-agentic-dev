@@ -13,20 +13,21 @@ class OllamaClient:
         self.base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
         self.model = os.getenv("ORCA_MODEL", "qwen2.5:3b")
         self.timeout = float(os.getenv("ORCA_MODEL_TIMEOUT", "180"))
+        # Reuse one HTTP connection pool across turns.
+        self._client = httpx.AsyncClient(timeout=self.timeout, limits=httpx.Limits(max_connections=4, max_keepalive_connections=2))
 
     async def generate(self, messages: list[dict], *, temperature: float = 0.84) -> str:
         payload = {
             "model": self.model,
             "messages": messages,
             "stream": False,
-            "keep_alive": "30m",
-            "options": {"temperature": min(temperature, 0.84), "num_predict": int(os.getenv("ORCA_MAX_RESPONSE_TOKENS", "96")), "repeat_penalty": 1.12, "top_p": 0.92},
+            "keep_alive": -1,
+            "options": {"temperature": min(temperature, 0.84), "num_predict": int(os.getenv("ORCA_MAX_RESPONSE_TOKENS", "80")), "num_ctx": int(os.getenv("ORCA_CONTEXT_TOKENS", "4096")), "repeat_penalty": 1.12, "top_p": 0.92},
         }
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(f"{self.base_url}/api/chat", json=payload)
-                response.raise_for_status()
-                data = response.json()
+            response = await self._client.post(f"{self.base_url}/api/chat", json=payload)
+            response.raise_for_status()
+            data = response.json()
             content = data.get("message", {}).get("content", "").strip()
             if not content:
                 raise LocalModelError("The local model returned an empty response.")
