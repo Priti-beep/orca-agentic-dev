@@ -394,7 +394,7 @@ class Companion:
         if emotion.get("conversation_move") == "relationship_reflection":
             response = _apply_conversation_guardrails("", message, emotion, historical or history)
         if not response:
-            response = await self.model.generate(messages)
+            response = await self.model.generate(messages, max_tokens=_response_token_budget(message, emotion))
             response = _apply_conversation_guardrails(response, message, emotion, historical or history)
         response = _clean_companion_addressing(" ".join(response.strip().split()))
         await asyncio.to_thread(memory.save_message, conversation_id, "user", message)
