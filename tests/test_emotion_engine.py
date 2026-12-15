@@ -40,6 +40,31 @@ class EmotionEngineTests(unittest.TestCase):
         result = self.engine.analyze("test", "Guess what 😂")
         self.assertEqual(result["conversation_move"], "play_along")
 
+    def test_pride_is_celebrated(self):
+        result = self.engine.analyze("test", "I finally finished it, I'm proud of myself")
+        self.assertEqual(result["state"], "pride")
+        self.assertEqual(result["conversation_move"], "celebrate")
+
+    def test_gratitude_is_recognized(self):
+        result = self.engine.analyze("test", "Thank you, I really appreciate you")
+        self.assertEqual(result["state"], "gratitude")
+
+    def test_embarrassment_is_recognized(self):
+        result = self.engine.analyze("test", "That was so awkward, I'm embarrassed")
+        self.assertEqual(result["state"], "embarrassment")
+
+    def test_boredom_is_recognized(self):
+        result = self.engine.analyze("test", "I'm so bored today")
+        self.assertEqual(result["state"], "boredom")
+
+    def test_confusion_is_recognized(self):
+        result = self.engine.analyze("test", "I'm confused, I don't understand this")
+        self.assertEqual(result["state"], "confusion")
+
+    def test_surprise_is_recognized(self):
+        result = self.engine.analyze("test", "I can't believe that happened")
+        self.assertEqual(result["state"], "surprise")
+
     def test_user_clarification_is_accepted(self):
         result = self.engine.analyze("test", "Nah, just had a rough day")
         self.assertEqual(result["conversation_move"], "accept_and_follow")
