@@ -23,6 +23,24 @@ class EmotionEngineTests(unittest.TestCase):
         self.assertEqual(result["state"], "grief")
         self.assertEqual(result["conversation_move"], "relationship_reflection")
 
+    def test_relationship_memory_guardrail_uses_verified_details(self):
+        emotion = self.engine.analyze(
+            "test",
+            "Do you remember the promise I made to Priyanka? Was letting her go a painful mistake?"
+        )
+        reply = _apply_conversation_guardrails(
+            "That must have been tough. It sounds like a big decision.",
+            "Do you remember the promise I made to Priyanka? Was letting her go a painful mistake?",
+            emotion,
+            [{
+                "role": "user",
+                "content": "Priyanka and I were together for 6 years. I promised that if she ever fell in love with someone else, I would let her go. She told me she loves someone else."
+            }],
+        )
+        self.assertIn("together for six years", reply)
+        self.assertIn("you kept that promise", reply)
+        self.assertIn("Both things can be true", reply)
+
     def test_playful_message_is_not_treated_as_distress(self):
         result = self.engine.analyze("test", "Guess what 😂")
         self.assertEqual(result["state"], "playful")
