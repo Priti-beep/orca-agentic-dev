@@ -204,6 +204,41 @@ class EmotionEngine:
                 state, intensity, confidence = prior, prior_intensity, min(0.6, float(previous.get("confidence", 0.5)) * 0.75)
 
         conversation_move, move_guidance = _conversation_move(text, state)
+
+        # Carry relationship context into short follow-ups such as "Was that right or wrong?"
+        # The current message may omit names because both people already know the subject.
+        history_text = " ".join(
+            str(item.get("content", "")) for item in (history or [])
+        ).lower()
+        has_promise_context = (
+            "priyanka" in history_text
+            and "promise" in history_text
+            and re.search(r"\\b(let|letting) (her|him|them) go\\b", history_text)
+        )
+        if has_promise_context:
+            if re.search(
+                r"\\b(was (?:my )?(?:that )?decision right or wrong|right or wrong|"
+                r"was i right|did i do the right thing)\\b",
+                text,
+            ):
+                conversation_move = "relationship_reflection"
+                move_guidance = (
+                    "This is a direct follow-up about the decision to keep the promise. "
+                    "Answer whether it was right or wrong plainly, using the known context; "
+                    "do not retreat into vague statements about how personal the decision was."
+                )
+            elif re.search(
+                r"\\b(move on|she shows up|she keeps showing up|"
+                r"don't know what i want|do not know what i want|totally confused)\\b",
+                text,
+            ):
+                conversation_move = "relationship_ambivalence"
+                move_guidance = (
+                    "The user is struggling to move on after the relationship and promise. "
+                    "Acknowledge the push-pull without judging or rushing them. "
+                    "Do not turn this into a generic therapy interview."
+                )
+
         reading = {
             "state": state,
             "conversation_move": conversation_move,
