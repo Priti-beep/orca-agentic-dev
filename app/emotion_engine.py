@@ -79,6 +79,28 @@ _AVATAR_STATE = {
 }
 
 
+def _conversation_move(text: str, emotion: str) -> tuple[str, str]:
+    """Choose a conversational action, not just an emotion label."""
+    value = (text or "").strip().lower()
+    if re.search(r"\b(love you|luv u|miss you|missed you|care about you)\b", value):
+        return ("reciprocate_affection", "Receive affection warmly and briefly. Do not analyse it, echo it mechanically, or turn it into a support question.")
+    if re.search(r"\b(guess what|you know what|listen to this)\b|😂|🤣", value):
+        return ("play_along", "Show curiosity or playfulness. Invite the reveal naturally; do not classify the user's mood.")
+    if re.search(r"\b(just|nah|no|nope),?\s+(had|having|feel|felt|am|was|wanted)", value):
+        return ("accept_and_follow", "Accept the clarification. Do not ask again what caused the feeling; gently move with what the user actually said.")
+    if re.search(r"\b(rough day|exhausted|tiring day|long day|worn out|drained)\b", value):
+        return ("comfort_without_interview", "Offer one warm, specific, low-pressure response. Do not automatically ask what happened or offer a list of help.")
+    if value.endswith("?") or re.search(r"\b(what|why|when|where|who|how|can you|could you|do you)\b", value):
+        return ("answer_or_explore", "Answer the actual question first. Ask a follow-up only if needed to answer well.")
+    if emotion == "playful":
+        return ("play_along", "Keep it light, concise and playful. Do not turn this into emotional support.")
+    if emotion == "affection":
+        return ("reciprocate_affection", "Respond warmly and naturally without overdoing it.")
+    if emotion in {"grief", "sadness", "loneliness", "anxiety"}:
+        return ("comfort_and_listen", "Acknowledge the specific detail, offer warmth, and leave room for the user. A question is optional.")
+    return ("natural_chat", "Continue like a familiar companion. Avoid canned empathy and unnecessary questions.")
+
+
 class EmotionEngine:
     """A conservative, explainable emotion reader with per-conversation continuity."""
 
@@ -128,8 +150,11 @@ class EmotionEngine:
             if prior_intensity >= 0.28:
                 state, intensity, confidence = prior, prior_intensity, min(0.6, float(previous.get("confidence", 0.5)) * 0.75)
 
+        conversation_move, move_guidance = _conversation_move(text, state)
         reading = {
             "state": state,
+            "conversation_move": conversation_move,
+            "move_guidance": move_guidance,
             "intensity": round(float(intensity), 2),
             "confidence": round(float(confidence), 2),
             "avatar_state": _AVATAR_STATE.get(state, "calm"),
