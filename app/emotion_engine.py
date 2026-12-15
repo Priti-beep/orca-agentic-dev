@@ -36,7 +36,7 @@ _PATTERNS: dict[str, tuple[tuple[str, float], ...]] = {
         (r"\b(frustrated|annoyed|fed up|irritated|stuck|this is ridiculous|not working)\b", 2.0),
     ),
     "excitement": (
-        (r"\b(so excited|can't wait|finally|got the job|we did it|it worked|let's go)\b", 2.0),
+        (r"\b(so excited|can't wait|got the job|it worked|let's go)\b", 2.0),
         (r"\b(amazing|awesome|incredible|yess+|woohoo)\b", 1.4),
     ),
     "joy": (
