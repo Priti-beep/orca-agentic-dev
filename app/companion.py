@@ -54,6 +54,9 @@ def _apply_conversation_guardrails(response: str, message: str, emotion: dict, h
                 "get them and we'll go through them calmly, love. 💙"
             )
 
+    if move == "quiet_company":
+        return ("Come as you are, love. You don't need to organise your thoughts or explain every little thing. Tell me one piece, or just ramble; I'll follow your lead. 💙")
+
     if move == "reciprocate_affection":
         if re.search(r"\bmiss(?:ed)? you\b", text) and (
             is_generic or is_overlong or "missing me was on your mind" in generated
@@ -205,11 +208,11 @@ class Companion:
     async def _recent_history(self, conversation_id: str):
         if conversation_id.count(':') >= 2:
             try:
-                rows = await asyncio.to_thread(postgres_memory.recent_messages, conversation_id, 14)
+                rows = await asyncio.to_thread(postgres_memory.recent_messages, conversation_id, 8)
                 return rows
             except Exception as exc:
                 logger.warning('Neon history retrieval unavailable; falling back to local history: %s', exc)
-        return await asyncio.to_thread(memory.recent_messages, conversation_id, 14)
+        return await asyncio.to_thread(memory.recent_messages, conversation_id, 8)
 
     async def reply(self, conversation_id: str, message: str, interaction_context: str = "") -> dict:
         history_task = self._recent_history(conversation_id)
@@ -273,7 +276,7 @@ class Companion:
         )
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT + emotional_context + ("\n\nCURRENT MOMENT: " + interaction_context if interaction_context else "") + "\n\n" + "\n\n".join(context_parts)},
-            *history,
+            *[{"role": item.get("role", "user"), "content": str(item.get("content", ""))[-700:]} for item in history[-8:]],
             {"role": "user", "content": message},
         ]
         response = await self.model.generate(messages)
