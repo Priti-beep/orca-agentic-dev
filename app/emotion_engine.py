@@ -19,7 +19,8 @@ _PATTERNS: dict[str, tuple[tuple[str, float], ...]] = {
     ),
     "loneliness": (
         (r"\b(alone|lonely|no one to talk to|nobody understands|by myself)\b", 2.3),
-        (r"\b(missing you|miss(?:ed)? you|wish you were here|need some company)\b", 1.8),
+        (r"\b(missing you|miss(?:ed)? you|wish you were (here|around)|wished you were (here|around)|need some company)\b", 2.2),
+        (r"\b(sit with someone|just sit with|without having to explain|don't have to explain|do not have to explain)\b", 2.0),
     ),
     "sadness": (
         (r"\b(sad|hurt|crying|tears|down today|feeling low|upset|disappointed)\b", 2.0),
@@ -81,7 +82,7 @@ _PATTERNS: dict[str, tuple[tuple[str, float], ...]] = {
 
 _RESPONSE_MODE = {
     "grief": "Be steady and tender. Reflect one concrete detail the user shared; don't rush to advice. Let silence or a gentle question be okay.",
-    "loneliness": "Offer warm company without implying exclusivity or dependence. Be present and invite the user to share, without pressure.",
+    "loneliness": "Offer warm company without implying exclusivity or dependence. Notice whether the user wants quiet company, reassurance, or a chance to talk; do not turn every lonely moment into an interview.",
     "sadness": "Acknowledge the specific hurt first. Avoid silver linings, generic reassurance, or immediately fixing it.",
     "anxiety": "Use a calm, grounding tone. Separate what is known from what is feared; offer one manageable next step only if useful.",
     "anger": "Don't tone-police. Recognize what feels unfair, then help clarify what happened or what the user wants to do.",
@@ -116,6 +117,8 @@ def _conversation_move(text: str, emotion: str) -> tuple[str, str]:
     value = (text or "").strip().lower()
     if re.search(r"\b(blood|urine|medical|lab)\b.{0,100}\b(test|checkup|check-up|report|results?)\b|\b(results?|reports?)\b.{0,70}\b(pending|not back|not ready|yet to come|still waiting|to come)\b", value):
         return ("health_waiting_support", "Respond calmly to pending health results. Don't assume panic, don't use generic therapy language, and don't ask a stock question. Offer to review the actual report together when it arrives.")
+    if re.search(r"\b(wish(ed)? you were (here|around)|sit with someone|without having to explain|just sit with)\b", value):
+        return ("quiet_company", "Recognize the wish for calm company without demanding explanations. Respond to the exact need, make room for messy or incomplete thoughts, and do not ask a stock question.")
     if re.search(r"\b(love you|luv u|miss(?:ed)? you|care about you)\b", value):
         return ("reciprocate_affection", "Receive affection warmly and briefly. Do not analyse it, echo it mechanically, or turn it into a support question.")
     if re.search(r"\b(guess what|you know what|listen to this)\b|😂|🤣", value):
