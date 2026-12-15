@@ -1,4 +1,5 @@
 name: ORCA temporary Discord session
+run-name: ORCA latest companion build
 
 on:
   workflow_dispatch:
