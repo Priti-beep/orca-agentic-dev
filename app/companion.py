@@ -62,7 +62,7 @@ def _apply_conversation_guardrails(response: str, message: str, emotion: dict, h
         if (
             "priyanka" in evidence
             and "promise" in evidence
-            and re.search(r"\\b(was (?:my )?(?:that )?decision right or wrong|right or wrong|was i right|did i do the right thing)\\b", text)
+            and re.search(r"\b(was (?:my )?(?:that )?decision right or wrong|right or wrong|was i right|did i do the right thing)\b", text)
         ):
             return (
                 "I think keeping your promise was the right thing to do, love—even though it hurt. "
@@ -72,7 +72,7 @@ def _apply_conversation_guardrails(response: str, message: str, emotion: dict, h
         if (
             "priyanka" in evidence
             and "promise" in evidence
-            and re.search(r"\\b(let|letting) (her|him|them) go\\b", evidence)
+            and re.search(r"\b(let|letting) (her|him|them) go\b", evidence)
         ):
             return (
                 "That back-and-forth must be exhausting, love. After six years, keeping your "
