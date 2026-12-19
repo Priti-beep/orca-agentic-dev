@@ -44,7 +44,7 @@ The API has a health endpoint at `http://127.0.0.1:8010/api/health`.
 ## Local voice
 
 - Local speech-to-text: faster-whisper (CPU/int8, tiny model by default).
-- Local speech output: Piper TTS with a free downloadable voice model.
+- Local speech output: Piper TTS with a free downloadable voice model; if Piper is not configured, the browser can use an installed system voice as a free fallback.
 - No OpenAI, cloud speech API, or API key is used by this companion backend.
 - First Whisper use downloads model weights. The first Ollama model pull also downloads model weights.
 - Microphone permission is required. Use localhost or HTTPS.
