@@ -37,6 +37,8 @@ export default function AvatarStage({ mood='neutral', speaking=false, listening=
       <div className="pixel-character-frame" aria-label={`ORCA pixel anime avatar, ${current.label} expression`} role="img">
         <div className="pixel-expression previous" style={{backgroundPosition:old.pos,opacity:settled?0:1}}/>
         <div className="pixel-expression current" style={{backgroundPosition:current.pos,opacity:settled?1:0}}/>
+        <div className="pixel-hair-overlay" style={{backgroundPosition:current.pos}} aria-hidden="true"/>
+        <div className="pixel-blink" aria-hidden="true"><i/><i/></div>
       </div>
       <div className="pixel-name-tag">♡ ORCA · {current.label.toUpperCase()}</div>
     </div>
