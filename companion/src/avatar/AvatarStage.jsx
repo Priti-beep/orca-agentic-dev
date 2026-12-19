@@ -74,7 +74,7 @@ export default function AvatarStage({ mood = 'neutral', speaking = false, listen
         const em = vrm.expressionManager;
         if (em) {
           ['happy','sad','angry','surprised','relaxed'].forEach(name => em.setValue(name, 0));
-          const expression = ({ happy: 'happy', sad: 'sad', excited: 'happy', curious: 'relaxed', thoughtful: 'relaxed', surprised: 'surprised', calm: 'relaxed' })[moodRef.current];
+          const expression = ({ happy: 'happy', playful: 'happy', sad: 'sad', excited: 'happy', curious: 'relaxed', thoughtful: 'relaxed', empathetic: 'relaxed', surprised: 'surprised', calm: 'relaxed' })[moodRef.current];
           if (expression) em.setValue(expression, 0.65);
           if (speakRef.current) em.setValue('aa', 0.22 + Math.abs(Math.sin(t * 11)) * 0.35);
           else em.setValue('aa', 0);
