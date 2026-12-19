@@ -89,7 +89,7 @@ export default function App() {
       const answer = data.text || 'I’m here, but I could not form a response.';
       setMessages(prev => [...prev, { role: 'orca', text: answer }]);
       setMood(data.mood || inferMood(answer));
-      setStatus(data.audio_error ? 'Local AI connected · Piper voice needs configuration.' : 'Connected · local AI and voice ready.');
+      setStatus(data.audio_base64 ? 'Connected · local AI and local Piper voice ready.' : 'Local AI connected · using the browser’s installed voice.');
       speak(data);
     } catch (error) {
       setMessages(prev => [...prev, { role: 'system', text: error.message + ' Check that Ollama and the ORCA local API are running.' }]);
