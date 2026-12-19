@@ -1,13 +1,12 @@
 """Standalone local-only API for the ORCA browser companion.
 
-This service is deliberately separate from the Discord bot and the existing ORCA HQ API.
-It talks only to a local Ollama instance and optional local Whisper/Piper installations.
+Separate from the Discord bot and existing ORCA HQ API. Uses local Ollama,
+faster-whisper and Piper; no hosted model or speech API is called.
 """
 import asyncio
 import base64
 import json
 import os
-import subprocess
 import tempfile
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -22,6 +21,7 @@ PIPER_BIN = os.getenv("PIPER_BIN", "piper")
 PIPER_MODEL = os.getenv("PIPER_MODEL", "")
 WHISPER_MODEL = os.getenv("ORCA_WHISPER_MODEL", "tiny")
 ALLOWED_ORIGINS = [x.strip() for x in os.getenv("ORCA_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if x.strip()]
+EMOTIONS = {"calm", "happy", "sad", "curious", "surprised", "thoughtful", "empathetic", "playful"}
 
 app = FastAPI(title="ORCA Companion Local API")
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
@@ -75,7 +75,7 @@ async def health():
         except Exception as exc:
             return {"available": False, "error": type(exc).__name__, "model_installed": False, "models": []}
     result = await asyncio.to_thread(check)
-    return {"status": "ok" if result["available"] else "degraded", "service": "ORCA Companion Local API", "runtime": "local-only", "model": OLLAMA_MODEL, "piper_configured": bool(PIPER_MODEL), "whisper_configured": True, **result}
+    return {"status": "ok" if result["available"] else "degraded", "service": "ORCA Companion Local API", "runtime": "local-only", "model": OLLAMA_MODEL, "piper_configured": bool(PIPER_MODEL), **result}
 
 @app.post("/api/chat")
 async def chat(request: ChatRequest):
@@ -89,26 +89,33 @@ async def chat(request: ChatRequest):
         raise HTTPException(400, "The final message must be from the user.")
     system = (
         "You are ORCA, a warm, emotionally intelligent personal companion. "
-        "You are not a generic customer-support bot. Remember the conversation context supplied to you, "
-        "be honest about uncertainty, respond naturally, and never claim to have performed actions you did not perform. "
-        "Do not diagnose medical conditions or take consequential external actions. "
-        "Reflect the user's tone without blindly mirroring distress. "
-        f"The current conversational mood estimate is {request.mood}. Treat it as a hint, not a fact."
+        "You are not a generic customer-support bot. Be natural, truthful and attentive. "
+        "Do not diagnose medical conditions or claim to perform actions you did not perform. "
+        "Reflect the user's tone sensitively; do not blindly mirror distress. "
+        f"The user's latest-message mood estimate is {request.mood}; it is only a hint. "
+        "Return ONLY valid JSON with exactly two keys: reply (a natural conversational response) "
+        "and emotion (one of calm, happy, sad, curious, surprised, thoughtful, empathetic, playful). "
+        "Choose emotion for the avatar based on the full conversation and the tone of your reply, not just keywords."
     )
     try:
-        result = await asyncio.to_thread(ollama_request, {"model": OLLAMA_MODEL, "stream": False, "messages": [{"role": "system", "content": system}, *history], "options": {"temperature": 0.65}})
-        answer = (result.get("message") or {}).get("content", "").strip()
+        result = await asyncio.to_thread(ollama_request, {"model": OLLAMA_MODEL, "stream": False, "format": "json", "messages": [{"role": "system", "content": system}, *history], "options": {"temperature": 0.55}})
+        raw = (result.get("message") or {}).get("content", "").strip()
+        parsed = json.loads(raw)
+        answer = str(parsed.get("reply", "")).strip()
+        emotion = str(parsed.get("emotion", "calm")).lower().strip()
         if not answer:
-            raise RuntimeError("Ollama returned an empty response.")
+            raise ValueError("Model returned an empty reply.")
+        if emotion not in EMOTIONS:
+            emotion = "calm"
     except Exception as exc:
-        raise HTTPException(503, "Local Ollama unavailable: " + str(exc)[:250]) from exc
+        raise HTTPException(503, "Local Ollama response failed: " + str(exc)[:220]) from exc
     audio = b""
     audio_error = None
     try:
         audio = await synthesize(answer)
     except Exception as exc:
         audio_error = str(exc)[:180]
-    return {"text": answer, "mood": request.mood, "audio_base64": base64.b64encode(audio).decode("ascii") if audio else "", "audio_format": "wav" if audio else None, "audio_error": audio_error, "runtime": "local-only"}
+    return {"text": answer, "emotion": emotion, "mood": emotion, "audio_base64": base64.b64encode(audio).decode("ascii") if audio else "", "audio_format": "wav" if audio else None, "audio_error": audio_error, "runtime": "local-only"}
 
 @app.post("/api/voice/transcribe")
 async def voice_transcribe(file: UploadFile = File(...)):
