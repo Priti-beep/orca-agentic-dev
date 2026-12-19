@@ -24,3 +24,19 @@
 @keyframes pixelListen{50%{filter:brightness(1.06)}}
 @keyframes pixelTalk{50%{translate:0 -2px;scale:1.005}}
 @media(max-width:900px){.pixel-character-wrap{width:min(94%,520px)}}
+
+/* Softer upscale keeps the hand-drawn pixel-art texture without the chunky nearest-neighbour blocks. */
+.pixel-character-frame,.pixel-expression,.pixel-hair-overlay{image-rendering:auto;-ms-interpolation-mode:bicubic}
+.pixel-expression{transition:opacity .42s ease-in-out;filter:saturate(.98) contrast(.99)}
+.pixel-character-wrap{animation:pixelFloat 5.2s ease-in-out infinite;transform-origin:50% 55%}
+.pixel-character-frame{overflow:hidden}
+.pixel-hair-overlay{position:absolute;inset:-.5%;z-index:3;pointer-events:none;background-image:url('/orca-moods.png');background-size:300% 300%;background-repeat:no-repeat;clip-path:polygon(0 0,38% 0,31% 24%,29% 48%,33% 73%,27% 100%,0 100%,0 0,72% 0,100% 0,100% 100%,79% 100%,84% 74%,81% 50%,86% 24%,72% 0);animation:hairSway 4.4s ease-in-out infinite;opacity:.28;mix-blend-mode:multiply}
+.pixel-blink{position:absolute;inset:0;z-index:4;pointer-events:none;animation:pixelBlink 6.3s infinite;opacity:0}
+.pixel-blink i{position:absolute;display:block;top:52%;height:2.5%;width:12%;border-bottom:3px solid #76505a;border-radius:50%;background:linear-gradient(#f1d9bb 0 58%,transparent 60%);filter:blur(.25px)}
+.pixel-blink i:first-child{left:37%}.pixel-blink i:last-child{left:61%}
+@keyframes pixelBlink{0%,3%,7%,48%,51%,100%{opacity:0;transform:scaleY(.2)}4%,5%,49%,50%{opacity:.94;transform:scaleY(1)}}
+@keyframes pixelFloat{0%,100%{translate:0 0;rotate:0deg}50%{translate:0 -4px;rotate:.18deg}}
+@keyframes hairSway{0%,100%{transform:translateX(-.25%) rotate(-.18deg)}50%{transform:translateX(.35%) rotate(.28deg)}}
+.pixel-avatar-stage.is-listening .pixel-character-wrap{animation:pixelFloat 2.4s ease-in-out infinite}
+.pixel-avatar-stage.is-speaking .pixel-character-wrap{animation:pixelTalk .38s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.pixel-character-wrap,.pixel-hair-overlay,.pixel-blink{animation:none!important}}
