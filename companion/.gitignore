@@ -1,0 +1,6 @@
+node_modules/
+dist/
+backend/.venv/
+backend/.env
+public/models/*.vrm
+public/animations/*.vrma
