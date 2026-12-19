@@ -1,0 +1,29 @@
+name: Build ORCA Browser Companion
+on:
+  push:
+    branches: [feature/browser-companion-3d]
+    paths:
+      - "companion/**"
+      - ".github/workflows/companion-build.yml"
+  pull_request:
+    paths:
+      - "companion/**"
+      - ".github/workflows/companion-build.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: companion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: companion/package.json
+      - run: npm install
+      - run: npm run build
