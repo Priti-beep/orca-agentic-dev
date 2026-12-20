@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Activity, Bell, BookHeart, CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Compass, Expand, Heart, Home, Image as ImageIcon, Layers, Menu, MessageCircle, Mic, Minus, MoreHorizontal, Music2, Pause, Play, Send, Settings, Settings2, Sparkles, Volume2, Waves, X, Brain, BarChart3} from 'lucide-react';
-import AvatarStage,{moods} from './avatar/AvatarStage.jsx';
+import {moods} from './avatar/AvatarStage.jsx';
 
 const nav=[['Companion',Home],['Conversations',MessageCircle],['Routine',CalendarDays],['Reminders',Bell],['Journal',BookHeart],['Experiments',Layers]];
 const replies={neutral:'I’m listening. Tell me a little more.',happy:'Hehe, your happiness is contagious. Tell me everything! 💗',sad:'I’m here with you. You don’t have to pretend everything is okay.',angry:'That sounds frustrating. Want to talk through it together?',surprised:'Wait, really?! Tell me what happened!',curious:'That’s an interesting thought. Let’s explore it together.',shy:'Ehehe… you’re making me blush.',sleepy:'A soft, quiet moment sounds nice. Take a breath.',playful:'Hehe! I knew you had that mischievous side.'};
@@ -8,6 +8,13 @@ const moodWords={happy:['happy','great','wonderful','excited','awesome','love th
 function detectMood(t){const s=t.toLowerCase();for(const [m,words] of Object.entries(moodWords))if(words.some(w=>s.includes(w)))return m;return 'neutral'}
 const initial=[{role:'orca',text:'Hey, I’m ORCA. It’s nice to have you here. What’s on your mind?'}];
 function load(){try{return JSON.parse(localStorage.getItem('orca-browser-messages'))||initial}catch{return initial}}
+function OrcaAvatar({mood, speaking=false, listening=false}){
+ const frame=useRef(null);
+ useEffect(()=>{const send=()=>frame.current?.contentWindow?.postMessage({type:'orca-mood',mood},'*');send();const id=window.setTimeout(send,180);return()=>window.clearTimeout(id)},[mood]);
+ return <section className={`orca-stage mood-${mood} ${listening?'is-listening':''}`}>
+  <iframe ref={frame} onLoad={()=>frame.current?.contentWindow?.postMessage({type:'orca-mood',mood},'*')} title="ORCA animated character" src="/orca-character.html" style={{width:'100%',height:'100%',minHeight:'560px',border:0,display:'block',background:'transparent'}} />
+ </section>;
+}
 export default function App(){
  const [tab,setTab]=useState('Chat'),[mood,setMood]=useState('sleepy'),[draft,setDraft]=useState(''),[messages,setMessages]=useState(load),[recording,setRecording]=useState(false),[speaking,setSpeaking]=useState(false),[showExpressions,setShowExpressions]=useState(true),[settingsOpen,setSettingsOpen]=useState(false),[voiceOn,setVoiceOn]=useState(false),[mobileNav,setMobileNav]=useState(false),[playing,setPlaying]=useState(true);
  const bottom=useRef(null),recorder=useRef(null),stream=useRef(null);
@@ -21,7 +28,7 @@ export default function App(){
   {settingsOpen&&<div className="settings-pop"><b>Preview settings</b><p>ORCA is running in frontend-only mode.</p><label><input type="checkbox" checked={voiceOn} onChange={e=>setVoiceOn(e.target.checked)}/> Browser voice playback</label></div>}
   <div className="dashboard-body">
    <aside className={`sidebar ${mobileNav?'open':''}`}><div className="profile-card"><div className="profile-avatar">O</div><b>ORCA</b><span>Your Personal Companion</span><div className="presence-meter"><span>♡ &nbsp;Presence</span><small>Lv. 6</small><i><em/></i></div></div><div className="side-links">{nav.map(([label,Icon])=><button key={label} className={tab===label?'selected':''} onClick={()=>{setTab(label);setMobileNav(false)}}><Icon/>{label}</button>)}</div><div className="music-card"><div className="record-disc"><Music2/></div><div><b>Now Playing</b><span>Lo-fi · Focus</span></div><button onClick={()=>setPlaying(!playing)}>{playing?<Pause/>:<Play/>}</button><div className="equalizer"><i/><i/><i/><i/></div></div><div className="sidebar-foot">ORCA v0.1 · COMPANION PREVIEW</div></aside>
-   <section className="main-stage"><AvatarStage mood={mood} speaking={speaking} listening={recording} onMoodChange={setMood}/>{content}</section>
+   <section className="main-stage"><OrcaAvatar mood={mood} speaking={speaking} listening={recording}/>{content}</section>
    {showExpressions&&<aside className="expression-panel"><button className="expression-title" onClick={()=>setShowExpressions(false)}><span><Sparkles/> Expressions</span><ChevronDown/></button><div className="expression-grid">{moods.map(m=><button key={m.id} className={mood===m.id?'chosen':''} onClick={()=>setMood(m.id)}><span className={`expression-thumb thumb-${m.id}`}><i/></span><small>{m.label}</small></button>)}</div><div className="motion-hint"><Waves/> Each emotion loops through its own motion cycle.</div></aside>}
   </div>
  </main>;
