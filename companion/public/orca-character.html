@@ -106,10 +106,6 @@ img.onload=()=>{
  requestAnimationFrame(ts=>{last=ts;loop(ts)});
 };
 img.src=SRC;
-document.querySelectorAll('#ex [data-e]').forEach(b=>b.onclick=()=>{expr=b.dataset.e;document.querySelectorAll('#ex [data-e]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
-const tk=document.getElementById('talk');tk.onclick=()=>{talking=!talking;tk.setAttribute('aria-pressed',talking)};
-document.querySelectorAll('#tm [data-t]').forEach(b=>b.onclick=()=>{tm=+b.dataset.t;document.querySelectorAll('#tm [data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
-const p=document.getElementById('p');p.onclick=()=>{paused=!paused;p.setAttribute('aria-pressed',paused);p.textContent=paused?'Play':'Pause'};
 </script>
 </body>
 </html>
