@@ -12,7 +12,7 @@ function OrcaAvatar({mood, speaking=false, listening=false}){
  const frame=useRef(null);
  useEffect(()=>{const send=()=>frame.current?.contentWindow?.postMessage({type:'orca-mood',mood},'*');send();const id=window.setTimeout(send,180);return()=>window.clearTimeout(id)},[mood]);
  return <section className={`orca-stage mood-${mood} ${listening?'is-listening':''}`}>
-  <iframe ref={frame} onLoad={()=>frame.current?.contentWindow?.postMessage({type:'orca-mood',mood},'*')} title="ORCA animated character" src="/orca-character.html" style={{width:'100%',height:'100%',minHeight:'560px',border:0,display:'block',background:'transparent'}} />
+  <iframe ref={frame} onLoad={()=>frame.current?.contentWindow?.postMessage({type:'orca-mood',mood},'*')} title="ORCA animated character" src="/orca-character.html" style={{width:'100%',height:'100%',minHeight:'0',border:0,display:'block',background:'transparent'}} />
  </section>;
 }
 export default function App(){
